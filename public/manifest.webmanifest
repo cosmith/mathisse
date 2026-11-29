@@ -1,0 +1,13 @@
+{
+  "name": "Mathisse – les tables en s'amusant",
+  "short_name": "Mathisse",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#5ec8f2",
+  "theme_color": "#5ec8f2",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

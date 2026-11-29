@@ -1,0 +1,87 @@
+import type { Op } from './facts';
+import type { CardState } from './fsrs';
+
+export interface Avatar {
+  color: string;
+  head: string | null;
+  face: string | null;
+}
+
+export interface Profile {
+  id: string;
+  name: string;
+  avatar: Avatar;
+  ops: Record<Op, boolean>;
+  cards: Record<string, CardState>;
+  coins: number;
+  stars: number;
+  bricks: number;
+  owned: string[];
+  house: number; // number of house stages built
+  totalCorrect: number;
+  createdAt: number;
+}
+
+export type Theme = 'sea' | 'space';
+
+export interface AppData {
+  version: 1;
+  profiles: Profile[];
+  muted: boolean;
+  theme: Theme;
+}
+
+const KEY = 'mathisse:v1';
+
+export const COLORS = ['#ff8fab', '#ffb703', '#6ec6ff', '#90be6d', '#c77dff', '#ff6b6b', '#4cc9f0', '#f4a261'];
+
+export function newProfile(name: string, color: string): Profile {
+  return {
+    id: Math.random().toString(36).slice(2, 10),
+    name,
+    avatar: { color, head: null, face: null },
+    ops: { add: true, mul: true, div: false },
+    cards: {},
+    coins: 0,
+    stars: 0,
+    bricks: 0,
+    owned: [],
+    house: 0,
+    totalCorrect: 0,
+    createdAt: Date.now(),
+  };
+}
+
+function defaults(): AppData {
+  return {
+    version: 1,
+    profiles: [newProfile('Sarah', '#ff8fab'), newProfile('Augustin', '#6ec6ff')],
+    muted: false,
+    theme: 'sea',
+  };
+}
+
+export function loadData(): AppData {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw) as AppData;
+      if (d && d.version === 1 && Array.isArray(d.profiles)) return { ...defaults(), ...d };
+    }
+  } catch {
+    /* ignore */
+  }
+  return defaults();
+}
+
+export function saveData(d: AppData) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(d));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function enabledOps(p: Profile): Op[] {
+  return (Object.keys(p.ops) as Op[]).filter((o) => p.ops[o]);
+}

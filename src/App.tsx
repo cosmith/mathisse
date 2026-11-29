@@ -1,0 +1,140 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { Op } from './facts';
+import { loadData, newProfile, saveData, type AppData, type Profile } from './store';
+import { setMuted } from './sound';
+import { ProfilePicker, EditProfile } from './screens/Profiles';
+import { Home } from './screens/Home';
+import { BubbleGame, type Delta } from './screens/BubbleGame';
+import { Tree } from './screens/Tree';
+import { Shop } from './screens/Shop';
+import { House } from './screens/House';
+
+type Screen =
+  | { name: 'profiles' }
+  | { name: 'edit'; id: string | null }
+  | { name: 'home' }
+  | { name: 'game'; ops: Op[]; round: number }
+  | { name: 'tree' }
+  | { name: 'shop' }
+  | { name: 'house' };
+
+export default function App() {
+  const [data, setData] = useState<AppData>(loadData);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [screen, setScreen] = useState<Screen>({ name: 'profiles' });
+
+  useEffect(() => saveData(data), [data]);
+  useEffect(() => setMuted(data.muted), [data.muted]);
+
+  const profile = data.profiles.find((p) => p.id === currentId) ?? null;
+
+  const update = useCallback(
+    (fn: (p: Profile) => Profile) => {
+      setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === currentId ? fn(p) : p)) }));
+    },
+    [currentId],
+  );
+
+  const apply = useCallback(
+    (delta: Delta) =>
+      update((p) => ({
+        ...p,
+        cards: delta.cardId && delta.card ? { ...p.cards, [delta.cardId]: delta.card } : p.cards,
+        coins: p.coins + (delta.coins ?? 0),
+        stars: p.stars + (delta.stars ?? 0),
+        bricks: p.bricks + (delta.bricks ?? 0),
+        totalCorrect: p.totalCorrect + (delta.correct ?? 0),
+      })),
+    [update],
+  );
+
+  const muteBtn = screen.name !== 'game' && (
+    <button className="mute" onClick={() => setData((d) => ({ ...d, muted: !d.muted }))} aria-label="Son">
+      {data.muted ? '🔇' : '🔊'}
+    </button>
+  );
+
+  let body: React.ReactNode = null;
+
+  if (screen.name === 'edit') {
+    const existing = data.profiles.find((p) => p.id === screen.id) ?? null;
+    body = (
+      <EditProfile
+        profile={existing}
+        onCancel={() => setScreen({ name: 'profiles' })}
+        onSave={(name, color, ops) => {
+          setData((d) => {
+            if (existing) {
+              return {
+                ...d,
+                profiles: d.profiles.map((p) => (p.id === existing.id ? { ...p, name, ops, avatar: { ...p.avatar, color } } : p)),
+              };
+            }
+            const np = newProfile(name, color);
+            np.ops = ops;
+            return { ...d, profiles: [...d.profiles, np] };
+          });
+          setScreen({ name: 'profiles' });
+        }}
+        onDelete={
+          existing
+            ? () => {
+                setData((d) => ({ ...d, profiles: d.profiles.filter((p) => p.id !== existing.id) }));
+                setScreen({ name: 'profiles' });
+              }
+            : undefined
+        }
+      />
+    );
+  } else if (screen.name === 'profiles' || !profile) {
+    body = (
+      <ProfilePicker
+        profiles={data.profiles}
+        onPick={(id) => {
+          setCurrentId(id);
+          setScreen({ name: 'home' });
+        }}
+        onEdit={(id) => setScreen({ name: 'edit', id })}
+        onAdd={() => setScreen({ name: 'edit', id: null })}
+      />
+    );
+  } else if (screen.name === 'home') {
+    body = (
+      <Home
+        profile={profile}
+        theme={data.theme}
+        onTheme={(theme) => setData((d) => ({ ...d, theme }))}
+        onPlay={(ops) => setScreen({ name: 'game', ops, round: Date.now() })}
+        onTree={() => setScreen({ name: 'tree' })}
+        onShop={() => setScreen({ name: 'shop' })}
+        onHouse={() => setScreen({ name: 'house' })}
+        onSwitch={() => setScreen({ name: 'profiles' })}
+      />
+    );
+  } else if (screen.name === 'game') {
+    body = (
+      <BubbleGame
+        key={screen.round}
+        profile={profile}
+        ops={screen.ops}
+        theme={data.theme}
+        apply={apply}
+        onExit={() => setScreen({ name: 'home' })}
+        onReplay={() => setScreen({ ...screen, round: Date.now() })}
+      />
+    );
+  } else if (screen.name === 'tree') {
+    body = <Tree profile={profile} onBack={() => setScreen({ name: 'home' })} />;
+  } else if (screen.name === 'shop') {
+    body = <Shop profile={profile} update={update} onBack={() => setScreen({ name: 'home' })} />;
+  } else if (screen.name === 'house') {
+    body = <House profile={profile} update={update} onBack={() => setScreen({ name: 'home' })} />;
+  }
+
+  return (
+    <div className="app">
+      {body}
+      {muteBtn}
+    </div>
+  );
+}
