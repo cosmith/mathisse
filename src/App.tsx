@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Op } from './facts';
 import { loadData, newProfile, saveData, type AppData, type Profile } from './store';
 import { setMuted } from './sound';
-import { ProfilePicker, EditProfile } from './screens/Profiles';
+import { ProfilePicker, EditProfile, AskAge } from './screens/Profiles';
 import { Home } from './screens/Home';
 import { BubbleGame, type Delta } from './screens/BubbleGame';
 import { Tree } from './screens/Tree';
@@ -44,6 +44,7 @@ export default function App() {
         stars: p.stars + (delta.stars ?? 0),
         bricks: p.bricks + (delta.bricks ?? 0),
         totalCorrect: p.totalCorrect + (delta.correct ?? 0),
+        skill: delta.skill ?? p.skill,
       })),
     [update],
   );
@@ -62,15 +63,15 @@ export default function App() {
       <EditProfile
         profile={existing}
         onCancel={() => setScreen({ name: 'profiles' })}
-        onSave={(name, color, ops) => {
+        onSave={(name, color, ops, age) => {
           setData((d) => {
             if (existing) {
               return {
                 ...d,
-                profiles: d.profiles.map((p) => (p.id === existing.id ? { ...p, name, ops, avatar: { ...p.avatar, color } } : p)),
+                profiles: d.profiles.map((p) => (p.id === existing.id ? { ...p, name, ops, age, avatar: { ...p.avatar, color } } : p)),
               };
             }
-            const np = newProfile(name, color);
+            const np = newProfile(name, color, age);
             np.ops = ops;
             return { ...d, profiles: [...d.profiles, np] };
           });
@@ -98,6 +99,8 @@ export default function App() {
         onAdd={() => setScreen({ name: 'edit', id: null })}
       />
     );
+  } else if (profile.age === undefined) {
+    body = <AskAge profile={profile} onSave={(age) => update((p) => ({ ...p, age }))} onBack={() => setScreen({ name: 'profiles' })} />;
   } else if (screen.name === 'home') {
     body = (
       <Home

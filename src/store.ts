@@ -10,6 +10,10 @@ export interface Avatar {
 export interface Profile {
   id: string;
   name: string;
+  /** Used to tune game speed. Asked once when missing. */
+  age?: number;
+  /** Adaptive speed level 0..1, see difficulty.ts */
+  skill?: number;
   avatar: Avatar;
   ops: Record<Op, boolean>;
   cards: Record<string, CardState>;
@@ -35,10 +39,13 @@ const KEY = 'mathisse:v1';
 
 export const COLORS = ['#ff8fab', '#ffb703', '#6ec6ff', '#90be6d', '#c77dff', '#ff6b6b', '#4cc9f0', '#f4a261'];
 
-export function newProfile(name: string, color: string): Profile {
+export const AGES = [5, 6, 7, 8, 9, 10, 11, 12];
+
+export function newProfile(name: string, color: string, age?: number): Profile {
   return {
     id: Math.random().toString(36).slice(2, 10),
     name,
+    age,
     avatar: { color, head: null, face: null },
     ops: { add: true, mul: true, div: false },
     cards: {},

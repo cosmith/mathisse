@@ -529,6 +529,7 @@ h2 {
 }
 .field {
   position: relative;
+  contain: layout paint;
   flex: 1;
   min-height: 0;
   border-radius: 26px;
@@ -566,12 +567,6 @@ h2 {
   background: repeating-linear-gradient(100deg, rgba(255, 255, 255, 0.12) 0 30px, transparent 30px 90px);
   mask-image: linear-gradient(180deg, black, transparent);
   -webkit-mask-image: linear-gradient(180deg, black, transparent);
-  animation: rays 8s ease-in-out infinite alternate;
-}
-@keyframes rays {
-  to {
-    transform: translateX(40px);
-  }
 }
 .sand {
   position: absolute;
@@ -615,8 +610,10 @@ h2 {
 }
 .fish {
   position: absolute;
+  left: 0;
   font-size: 26px;
   opacity: 0.8;
+  will-change: transform;
 }
 .fish.f1 {
   top: 30%;
@@ -629,12 +626,10 @@ h2 {
 }
 @keyframes swim {
   from {
-    left: -10%;
-    transform: scaleX(-1);
+    transform: translateX(-60px) scaleX(-1);
   }
   to {
-    left: 110%;
-    transform: scaleX(-1);
+    transform: translateX(min(110vw, 800px)) scaleX(-1);
   }
 }
 .stars {
@@ -688,32 +683,29 @@ h2 {
 }
 .comet {
   position: absolute;
-  top: 8%;
-  left: -20%;
+  top: 5%;
+  left: 0;
   width: 80px;
   height: 3px;
   background: linear-gradient(90deg, transparent, #fff);
   border-radius: 3px;
   animation: comet 7s linear infinite;
-  transform: rotate(15deg);
+  will-change: transform, opacity;
 }
 @keyframes comet {
   0% {
-    left: -20%;
-    top: 5%;
+    transform: translate(-100px, 0) rotate(15deg);
     opacity: 0;
   }
   10% {
     opacity: 1;
   }
   30% {
-    left: 120%;
-    top: 35%;
+    transform: translate(min(110vw, 800px), 200px) rotate(15deg);
     opacity: 0;
   }
   100% {
-    left: 120%;
-    top: 35%;
+    transform: translate(min(110vw, 800px), 200px) rotate(15deg);
     opacity: 0;
   }
 }
@@ -800,7 +792,6 @@ h2 {
   box-shadow: inset -8px -10px 22px hsla(calc(var(--h) + 60), 90%, 60%, 0.45), inset 8px 8px 18px rgba(255, 255, 255, 0.35),
     0 6px 18px rgba(0, 0, 0, 0.12);
   animation: wobble 2.2s ease-in-out infinite;
-  backdrop-filter: blur(1px);
 }
 .bubble::after {
   content: '';
@@ -890,6 +881,8 @@ h2 {
   left: 8px;
   top: 8px;
   z-index: 3;
+}
+.mascot.cheer {
   animation: cheer 0.5s ease-out;
 }
 @keyframes cheer {
@@ -1258,4 +1251,28 @@ h2 {
   .facts-grid {
     grid-template-columns: repeat(5, 1fr);
   }
+}
+
+/* Age picker */
+.ages {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.age {
+  padding: 12px 0;
+  border-radius: 14px;
+  background: #f2f3f8;
+  font-weight: 700;
+  font-size: 1.3rem;
+  border: 3px solid transparent;
+}
+.age.on {
+  background: #ecfbf2;
+  border-color: var(--green);
+}
+.ask-age {
+  margin-top: 30px;
+  gap: 8px;
 }

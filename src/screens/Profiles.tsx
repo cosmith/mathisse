@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { OP_INFO, OPS, type Op } from '../facts';
-import { COLORS, type Profile } from '../store';
+import { AGES, COLORS, type Profile } from '../store';
 import { Avatar } from '../components/Avatar';
 
 export function ProfilePicker({
@@ -53,15 +53,16 @@ export function EditProfile({
   onCancel,
 }: {
   profile: Profile | null;
-  onSave: (name: string, color: string, ops: Record<Op, boolean>) => void;
+  onSave: (name: string, color: string, ops: Record<Op, boolean>, age: number) => void;
   onDelete?: () => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(profile?.name ?? '');
   const [color, setColor] = useState(profile?.avatar.color ?? COLORS[Math.floor(Math.random() * COLORS.length)]);
   const [ops, setOps] = useState<Record<Op, boolean>>(profile?.ops ?? { add: true, mul: false, div: false });
+  const [age, setAge] = useState<number | null>(profile?.age ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const valid = name.trim().length > 0 && OPS.some((o) => ops[o]);
+  const valid = name.trim().length > 0 && OPS.some((o) => ops[o]) && age !== null;
 
   return (
     <div className="screen">
@@ -74,6 +75,8 @@ export function EditProfile({
           Prénom
           <input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} placeholder="Prénom" autoFocus={!profile} />
         </label>
+        <div className="label">Âge</div>
+        <AgePicker value={age} onChange={setAge} />
         <div className="label">Couleur</div>
         <div className="colors">
           {COLORS.map((c) => (
@@ -94,7 +97,7 @@ export function EditProfile({
           <button className="btn ghost" onClick={onCancel}>
             Annuler
           </button>
-          <button className="btn" disabled={!valid} onClick={() => onSave(name.trim(), color, ops)}>
+          <button className="btn" disabled={!valid} onClick={() => age !== null && onSave(name.trim(), color, ops, age)}>
             Enregistrer
           </button>
         </div>
@@ -116,6 +119,34 @@ export function EditProfile({
               Supprimer ce joueur
             </button>
           ))}
+      </div>
+    </div>
+  );
+}
+
+export function AgePicker({ value, onChange }: { value: number | null; onChange: (a: number) => void }) {
+  return (
+    <div className="ages">
+      {AGES.map((a) => (
+        <button key={a} className={`age ${value === a ? 'on' : ''}`} onClick={() => onChange(a)}>
+          {a === 12 ? '12+' : a}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function AskAge({ profile, onSave, onBack }: { profile: Profile; onSave: (age: number) => void; onBack: () => void }) {
+  return (
+    <div className="screen">
+      <div className="card center ask-age">
+        <Avatar avatar={profile.avatar} size={100} className="bounce-soft" />
+        <h2>Quel âge as-tu, {profile.name} ?</h2>
+        <p className="hint">Le jeu va plus ou moins vite selon l'âge, puis s'adapte à ta façon de jouer.</p>
+        <AgePicker value={null} onChange={onSave} />
+        <button className="link" onClick={onBack}>
+          ← Retour
+        </button>
       </div>
     </div>
   );
