@@ -26,7 +26,9 @@ export interface Profile {
   createdAt: number;
 }
 
-export type Theme = 'sea' | 'space';
+export type Theme = 'sea' | 'space' | 'sky' | 'volcano' | 'arctic';
+
+const THEME_IDS: Theme[] = ['sea', 'space', 'sky', 'volcano', 'arctic'];
 
 export interface AppData {
   version: 1;
@@ -73,7 +75,11 @@ export function loadData(): AppData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw) as AppData;
-      if (d && d.version === 1 && Array.isArray(d.profiles)) return { ...defaults(), ...d };
+      if (d && d.version === 1 && Array.isArray(d.profiles)) {
+        const merged = { ...defaults(), ...d };
+        if (!THEME_IDS.includes(merged.theme)) merged.theme = 'sea';
+        return merged;
+      }
     }
   } catch {
     /* ignore */

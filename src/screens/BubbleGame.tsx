@@ -6,32 +6,14 @@ import { newSession, pickNext } from '../scheduler';
 import * as sfx from '../sound';
 import type { Avatar as AvatarT, Profile, Theme } from '../store';
 import { Avatar } from '../components/Avatar';
-import { Dolphin, Saucer } from '../components/Spitters';
-import { Particles } from '../particles';
 import { bubblesOnScreen, clamp01, riseDuration, SKILL_STEP, startSkill, tuning } from '../difficulty';
+import { bumpStage, SPITTERS, stage, type Bubble } from '../three/stage';
+import { worldMeta } from '../worlds';
 
 const SESSION_SIZE = 20;
 const EXTRA_FOR_RELEARN = 6;
 const SPAWN_GAP = 1400;
-const SPITTERS = [0.17, 0.5, 0.83];
 const HUES = [195, 280, 330, 150, 45, 215, 10];
-
-interface Bubble {
-  key: number;
-  fact: Fact;
-  learn: boolean;
-  firstTest: boolean;
-  spitter: number;
-  targetX: number;
-  spawn: number;
-  duration: number;
-  size: number;
-  hue: number;
-  state: 'up' | 'pop' | 'miss';
-  err: boolean;
-  px: number;
-  py: number;
-}
 
 export interface Delta {
   cardId?: string;
@@ -54,11 +36,8 @@ interface Props {
 
 export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Props) {
   const fieldRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const mascotRef = useRef<HTMLDivElement>(null);
-  const spitterEls = useRef<(HTMLDivElement | null)[]>([]);
   const sizeRef = useRef({ w: 0, h: 0 });
-  const particles = useRef(new Particles()).current;
 
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -66,7 +45,6 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const skillRef = useRef(startSkill(profile.skill));
 
   const bubblesRef = useRef<Bubble[]>([]);
-  const elsRef = useRef(new Map<number, HTMLDivElement>());
   const sessionRef = useRef(newSession());
   const lastSpawnRef = useRef(-99999);
   const lastResolveRef = useRef(0);
@@ -80,7 +58,11 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const stats = useRef({ points: 0, coins: 0, stars: 0, bricks: 0, combo: 0, best: 0, missed: [] as Fact[], mastered: [] as Fact[] });
 
   const [, setVersion] = useState(0);
-  const rerender = useCallback(() => setVersion((v) => v + 1), []);
+  const rerender = useCallback(() => {
+    stage.bubbles = bubblesRef.current;
+    bumpStage();
+    setVersion((v) => v + 1);
+  }, []);
   const [typed, setTyped] = useState('');
   const [shake, setShake] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -167,11 +149,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
     delta.skill = skillRef.current;
     apply(delta);
 
-    sfx.pop(0.85 + Math.random() * 0.35);
-    const cx = b.px + b.size / 2;
-    const cy = b.py + b.size / 2;
-    particles.burst(cx, cy, b.size / 2, b.hue);
-    particles.text(cx, cy, '+1 🪙');
+    sfx.burst(theme, 0.85 + Math.random() * 0.35);
     replayClass(mascotRef.current, 'cheer');
     removeLater(b, 260);
     rerender();
@@ -226,35 +204,43 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       err: false,
       px: -999,
       py: -999,
+      grow: 0,
     });
-    replayClass(spitterEls.current[spitter], 'spit');
+    stage.spits[spitter] = performance.now();
     sfx.whoosh();
     rerender();
   };
 
-  // Cache the field size (reading clientWidth every frame can force layout).
+  // Cache the field size and position (reading layout every frame can be slow).
+  // The 3D stage uses the position to draw the bubbles exactly over the field.
   useEffect(() => {
     const field = fieldRef.current;
-    const canvas = canvasRef.current;
-    if (!field || !canvas) return;
+    if (!field) return;
     const measure = () => {
-      sizeRef.current = { w: field.clientWidth, h: field.clientHeight };
-      particles.attach(canvas, sizeRef.current.w, sizeRef.current.h);
+      const r = field.getBoundingClientRect();
+      sizeRef.current = { w: r.width, h: r.height };
+      Object.assign(stage.field, { x: r.left, y: r.top, w: r.width, h: r.height });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(field);
-    return () => ro.disconnect();
-  }, [particles]);
+    window.addEventListener('resize', measure);
+    stage.bubbles = bubblesRef.current;
+    stage.spits = [-1e9, -1e9, -1e9];
+    bumpStage();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+      stage.bubbles = [];
+      bumpStage();
+    };
+  }, []);
 
   // Main animation loop.
   useEffect(() => {
     let raf = 0;
-    let last = performance.now();
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min(3, (t - last) / 16.667);
-      last = t;
       if (pausedRef.current) return;
       const { w: W, h: H } = sizeRef.current;
       if (!W) return;
@@ -273,8 +259,6 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
         const p = (t - b.spawn) / b.duration;
         if (p >= 1) {
           b.py = 4;
-          const el = elsRef.current.get(b.key);
-          if (el) el.style.transform = `translate3d(${b.px}px, 4px, 0)`;
           missBubble(b, t);
           continue;
         }
@@ -285,11 +269,8 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
         const sway = Math.sin((t - b.spawn) / 700 + b.key) * 10 * drift;
         b.px = Math.min(Math.max(startX + (endX - startX) * drift + sway, 2), W - b.size - 2);
         b.py = spitY - b.size / 2 - p * (spitY + b.size * 0.25);
-        const el = elsRef.current.get(b.key);
-        if (el) el.style.transform = `translate3d(${b.px.toFixed(1)}px, ${b.py.toFixed(1)}px, 0) scale(${(0.2 + 0.8 * grow).toFixed(3)})`;
+        b.grow = grow;
       }
-
-      particles.step(dt);
 
       if (!doneRef.current && st.served >= limit() && bubbles.length === 0) {
         doneRef.current = true;
@@ -329,6 +310,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
 
   const wrongInput = () => {
     sfx.wrong();
+    stage.wrongAt = performance.now();
     stats.current.combo = 0;
     nudgeSkill(SKILL_STEP.wrong);
     const up = bubblesRef.current.filter((b) => b.state === 'up');
@@ -404,9 +386,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const st = sessionRef.current;
   const progress = Math.min(1, st.served / SESSION_SIZE);
   const newlyUnlocked = done && ops.some((o, i) => unlockedTables(profile, o).length > unlockedAtStart.current[i]);
-  const setSpitterEl = useCallback((i: number, el: HTMLDivElement | null) => {
-    spitterEls.current[i] = el;
-  }, []);
+  const world = worldMeta(theme);
 
   return (
     <div className={`game theme-${theme}`}>
@@ -424,12 +404,6 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       </div>
 
       <div className="field" ref={fieldRef}>
-        <Decor theme={theme} />
-        <canvas ref={canvasRef} className="particles" />
-        {bubblesRef.current.map((b) => (
-          <BubbleView key={b.key} b={b} state={b.state} els={elsRef.current} />
-        ))}
-        <Spitters theme={theme} setEl={setSpitterEl} />
         <Mascot avatar={profile.avatar} mascotRef={mascotRef} />
         {s.combo >= 2 && <div className="combo">Combo ×{s.combo}</div>}
         {toast && <div className="toast">{toast}</div>}
@@ -461,7 +435,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
             <div className="summary-stats">
               <div>
                 <b>{s.points}</b>
-                <span>bulles</span>
+                <span>{world.noun}</span>
               </div>
               <div>
                 <b>+{s.coins}</b>
@@ -495,7 +469,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
               </div>
             )}
             <button className="btn big" onClick={onReplay}>
-              🫧 Rejouer
+              {world.emoji} Rejouer
             </button>
             <button className="btn ghost" onClick={onExit}>
               Retour
@@ -506,72 +480,6 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
     </div>
   );
 }
-
-/** A bubble only re-renders when its state changes (up → pop / miss). Position is set by the loop. */
-const BubbleView = memo(function BubbleView({ b, els }: { b: Bubble; state: Bubble['state']; els: Map<number, HTMLDivElement> }) {
-  return (
-    <div
-      className={`bubble-wrap ${b.state}`}
-      ref={(el) => {
-        if (el) els.set(b.key, el);
-        else els.delete(b.key);
-      }}
-      style={{
-        width: b.size,
-        height: b.size,
-        transform: b.state === 'up' && b.px < -900 ? 'translate3d(-999px,-999px,0)' : `translate3d(${b.px}px, ${b.py}px, 0)`,
-      }}
-    >
-      <div className="bubble" style={{ ['--h' as string]: b.hue, fontSize: b.size * 0.21 }}>
-        {b.state === 'miss' ? (
-          <span className="bubble-text small">
-            {b.fact.text} = <b>{b.fact.answer}</b>
-          </span>
-        ) : (
-          <>
-            <span className="bubble-text">{b.fact.text}</span>
-            {b.learn && <span className="bubble-hint">= {b.fact.answer}</span>}
-          </>
-        )}
-        {b.learn && b.state === 'up' && <span className="badge-new">Nouveau !</span>}
-      </div>
-    </div>
-  );
-});
-
-const Decor = memo(function Decor({ theme }: { theme: Theme }) {
-  return theme === 'sea' ? (
-    <div className="decor" aria-hidden>
-      <div className="sun-rays" />
-      <div className="fish f1">🐠</div>
-      <div className="fish f2">🐟</div>
-      <div className="seaweed s1" />
-      <div className="seaweed s2" />
-      <div className="seaweed s3" />
-      <div className="sand" />
-    </div>
-  ) : (
-    <div className="decor" aria-hidden>
-      <div className="stars" />
-      <div className="stars stars2" />
-      <div className="planet p1" />
-      <div className="planet p2" />
-      <div className="comet" />
-    </div>
-  );
-});
-
-const Spitters = memo(function Spitters({ theme, setEl }: { theme: Theme; setEl: (i: number, el: HTMLDivElement | null) => void }) {
-  return (
-    <div className="spitters">
-      {SPITTERS.map((x, i) => (
-        <div key={i} ref={(el) => setEl(i, el)} className="spitter" style={{ left: `${x * 100}%` }} onAnimationEnd={(e) => e.currentTarget.classList.remove('spit')}>
-          {theme === 'sea' ? <Dolphin color={['#5b9bd5', '#7aa7d9', '#6c8fd6'][i]} /> : <Saucer color={['#9d4edd', '#f72585', '#4361ee'][i]} />}
-        </div>
-      ))}
-    </div>
-  );
-});
 
 const Mascot = memo(function Mascot({ avatar, mascotRef }: { avatar: AvatarT; mascotRef: React.RefObject<HTMLDivElement | null> }) {
   return (

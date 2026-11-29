@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { Op } from './facts';
 import { loadData, newProfile, saveData, type AppData, type Profile } from './store';
 import { setMuted } from './sound';
@@ -8,6 +8,9 @@ import { BubbleGame, type Delta } from './screens/BubbleGame';
 import { Tree } from './screens/Tree';
 import { Shop } from './screens/Shop';
 import { House } from './screens/House';
+
+// three.js is big: load it only once a player is picked.
+const Stage = lazy(() => import('./three/Stage'));
 
 type Screen =
   | { name: 'profiles' }
@@ -134,8 +137,15 @@ export default function App() {
     body = <House profile={profile} update={update} onBack={() => setScreen({ name: 'home' })} />;
   }
 
+  const showStage = !!profile && profile.age !== undefined && (screen.name === 'home' || screen.name === 'game');
+
   return (
-    <div className="app">
+    <div className={`app ${showStage ? 'with-stage' : ''}`}>
+      {showStage && (
+        <Suspense fallback={<div className={`stage-loading theme-${data.theme}`} />}>
+          <Stage theme={data.theme} mode={screen.name === 'game' ? 'game' : 'home'} />
+        </Suspense>
+      )}
       {body}
       {muteBtn}
     </div>

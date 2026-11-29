@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { OP_INFO, type Op } from '../facts';
 import { dueFacts, opStats } from '../progress';
 import { enabledOps, type Profile, type Theme } from '../store';
 import { Avatar } from '../components/Avatar';
+import { WORLDS, worldMeta } from '../worlds';
 
 export function Currency({ p }: { p: Profile }) {
   return (
@@ -37,43 +38,61 @@ export function Home({
   const [choosing, setChoosing] = useState(false);
   const due = dueFacts(profile, ops, Date.now()).length;
 
+  const world = worldMeta(theme);
+  const worldsRef = useRef<HTMLDivElement>(null);
+
+  // Keep the chosen world visible in the scrolling picker.
+  useEffect(() => {
+    const el = worldsRef.current?.querySelector<HTMLElement>('.world.on');
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [choosing, theme]);
+
   return (
     <div className="screen home">
       <div className="topbar">
-        <button className="link" onClick={onSwitch}>
+        <button className="link pill" onClick={onSwitch}>
           ← Changer de joueur
         </button>
         <Currency p={profile} />
       </div>
-      <div className="hero">
-        <Avatar avatar={profile.avatar} size={130} className="bounce-soft" />
-        <h1>Salut {profile.name} !</h1>
-        <p className="subtitle">
-          {due > 0 ? `${due} calcul${due > 1 ? 's' : ''} à revoir aujourd'hui` : 'Prêt·e pour de nouveaux calculs ?'}
-        </p>
-        <div className="mini-progress">
-          {ops.map((o) => {
-            const s = opStats(profile, o);
-            return (
-              <div key={o}>
-                <span className="op-symbol">{OP_INFO[o].symbol}</span>
-                <div className="bar">
-                  <div className="bar-known" style={{ width: `${(s.known / s.total) * 100}%` }} />
-                  <div className="bar-mastered" style={{ width: `${(s.mastered / s.total) * 100}%` }} />
-                </div>
-                <small>
-                  {s.mastered}/{s.total}
-                </small>
-              </div>
-            );
-          })}
+      <div className="hero glass">
+        <Avatar avatar={profile.avatar} size={choosing ? 72 : 110} className="bounce-soft" />
+        <div className="hero-text">
+          <h1>Salut {profile.name} !</h1>
+          <p className="subtitle">
+            {due > 0 ? `${due} calcul${due > 1 ? 's' : ''} à revoir aujourd\u2019hui` : 'Prêt·e pour de nouveaux calculs\u00a0?'}
+          </p>
+          {!choosing && (
+            <div className="mini-progress">
+              {ops.map((o) => {
+                const s = opStats(profile, o);
+                return (
+                  <div key={o}>
+                    <span className="op-symbol">{OP_INFO[o].symbol}</span>
+                    <div className="bar">
+                      <div className="bar-known" style={{ width: `${(s.known / s.total) * 100}%` }} />
+                      <div className="bar-mastered" style={{ width: `${(s.mastered / s.total) * 100}%` }} />
+                    </div>
+                    <small>
+                      {s.mastered}/{s.total}
+                    </small>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
+
+      <div className="home-spacer" />
 
       {!choosing ? (
         <div className="menu">
           <button className="btn big play" onClick={() => setChoosing(true)}>
-            🫧 Jouer aux bulles
+            ▶ Jouer
+            <small>
+              {world.emoji} {world.name}
+            </small>
           </button>
           <div className="menu-row">
             <button className="tile" onClick={onTree}>
@@ -88,15 +107,22 @@ export function Home({
           </div>
         </div>
       ) : (
-        <div className="card chooser">
+        <div className="card chooser glass">
           <div className="label">Où jouer ?</div>
-          <div className="theme-pick">
-            <button className={`theme-btn sea ${theme === 'sea' ? 'on' : ''}`} onClick={() => onTheme('sea')}>
-              🐬 La mer
-            </button>
-            <button className={`theme-btn space ${theme === 'space' ? 'on' : ''}`} onClick={() => onTheme('space')}>
-              🛸 L'espace
-            </button>
+          <div className="worlds" ref={worldsRef} role="radiogroup" aria-label="Monde">
+            {WORLDS.map((w) => (
+              <button
+                key={w.id}
+                role="radio"
+                aria-checked={theme === w.id}
+                className={`world ${theme === w.id ? 'on' : ''}`}
+                style={{ background: w.swatch }}
+                onClick={() => onTheme(w.id)}
+              >
+                <span className="world-emoji">{w.emoji}</span>
+                <span className="world-name">{w.name}</span>
+              </button>
+            ))}
           </div>
           <div className="label">Quels calculs ?</div>
           <div className="op-pick">
