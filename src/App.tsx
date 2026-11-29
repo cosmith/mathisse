@@ -5,7 +5,7 @@ import { setMuted } from './sound';
 import { ProfilePicker, EditProfile, AskAge } from './screens/Profiles';
 import { Home } from './screens/Home';
 import { BubbleGame, type Delta } from './screens/BubbleGame';
-import { Tree } from './screens/Tree';
+import { PathMap } from './screens/Path';
 import { Shop } from './screens/Shop';
 import { House } from './screens/House';
 
@@ -17,7 +17,7 @@ type Screen =
   | { name: 'edit'; id: string | null }
   | { name: 'home' }
   | { name: 'game'; ops: Op[]; round: number }
-  | { name: 'tree' }
+  | { name: 'path' }
   | { name: 'shop' }
   | { name: 'house' };
 
@@ -111,7 +111,7 @@ export default function App() {
         theme={data.theme}
         onTheme={(theme) => setData((d) => ({ ...d, theme }))}
         onPlay={(ops) => setScreen({ name: 'game', ops, round: Date.now() })}
-        onTree={() => setScreen({ name: 'tree' })}
+        onPath={() => setScreen({ name: 'path' })}
         onShop={() => setScreen({ name: 'shop' })}
         onHouse={() => setScreen({ name: 'house' })}
         onSwitch={() => setScreen({ name: 'profiles' })}
@@ -129,8 +129,8 @@ export default function App() {
         onReplay={() => setScreen({ ...screen, round: Date.now() })}
       />
     );
-  } else if (screen.name === 'tree') {
-    body = <Tree profile={profile} onBack={() => setScreen({ name: 'home' })} />;
+  } else if (screen.name === 'path') {
+    body = <PathMap profile={profile} onBack={() => setScreen({ name: 'home' })} />;
   } else if (screen.name === 'shop') {
     body = <Shop profile={profile} update={update} onBack={() => setScreen({ name: 'home' })} />;
   } else if (screen.name === 'house') {

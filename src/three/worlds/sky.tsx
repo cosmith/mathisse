@@ -53,7 +53,7 @@ void main(){
 
 /* ------------------------------------------------------------------ clouds */
 
-function cloudGeometry(seed: number, puffs = 7) {
+export function cloudGeometry(seed: number, puffs = 7) {
   const r = rng(seed);
   const parts: BufferGeometry[] = [];
   for (let i = 0; i < puffs; i++) {

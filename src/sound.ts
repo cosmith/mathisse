@@ -164,6 +164,41 @@ export function burst(theme: string, pitch = 1) {
   else pop(pitch);
 }
 
+/** A part of the house landing. */
+export function thud() {
+  const c = ac();
+  if (!c) return;
+  const t = c.currentTime;
+  tone(c, 'sine', 160, 45, t, 0.25, 0.5);
+  noise(c, t, 0.18, 500, 0.35, 'lowpass');
+  [988, 1319].forEach((f, i) => tone(c, 'triangle', f, f, t + 0.08 + i * 0.07, 0.14, 0.08));
+}
+
+/** The cat. */
+export function meow() {
+  const c = ac();
+  if (!c) return;
+  const t = c.currentTime;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  const f = c.createBiquadFilter();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(520, t);
+  o.frequency.linearRampToValueAtTime(820, t + 0.12);
+  o.frequency.linearRampToValueAtTime(480, t + 0.45);
+  f.type = 'bandpass';
+  f.frequency.setValueAtTime(900, t);
+  f.frequency.linearRampToValueAtTime(1800, t + 0.15);
+  f.frequency.linearRampToValueAtTime(700, t + 0.45);
+  f.Q.value = 3;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.25, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+  o.connect(f).connect(g).connect(c.destination);
+  o.start(t);
+  o.stop(t + 0.52);
+}
+
 export function whoosh() {
   const c = ac();
   if (!c) return;

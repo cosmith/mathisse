@@ -20,7 +20,7 @@ export function Home({
   theme,
   onTheme,
   onPlay,
-  onTree,
+  onPath,
   onShop,
   onHouse,
   onSwitch,
@@ -29,7 +29,7 @@ export function Home({
   theme: Theme;
   onTheme: (t: Theme) => void;
   onPlay: (ops: Op[]) => void;
-  onTree: () => void;
+  onPath: () => void;
   onShop: () => void;
   onHouse: () => void;
   onSwitch: () => void;
@@ -95,8 +95,8 @@ export function Home({
             </small>
           </button>
           <div className="menu-row">
-            <button className="tile" onClick={onTree}>
-              <span>🌳</span>Mon arbre
+            <button className="tile" onClick={onPath}>
+              <span>🗺️</span>Mon chemin
             </button>
             <button className="tile" onClick={onHouse}>
               <span>🏠</span>Ma maison
