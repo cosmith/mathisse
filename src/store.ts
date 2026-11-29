@@ -23,6 +23,8 @@ export interface Profile {
   owned: string[];
   house: number; // number of house stages built
   totalCorrect: number;
+  /** Active game time today, see daily.ts */
+  daily?: { day: string; ms: number };
   createdAt: number;
 }
 

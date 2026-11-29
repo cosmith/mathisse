@@ -45,3 +45,13 @@ export const SKILL_STEP = {
   wrong: -0.05,
   miss: -0.12,
 };
+
+/** Game constants, also written into the progress export. */
+export const GAME = {
+  sessionSize: 20,
+  extraForRelearn: 6,
+  spawnGapMs: 1400,
+  /** Answer time thresholds for the FSRS grade: Easy below fastMs, Good below goodMs, Hard above. */
+  gradeFastMs: 4000,
+  gradeGoodMs: 9000,
+};

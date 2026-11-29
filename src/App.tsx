@@ -8,6 +8,8 @@ import { BubbleGame, type Delta } from './screens/BubbleGame';
 import { PathMap } from './screens/Path';
 import { Shop } from './screens/Shop';
 import { House } from './screens/House';
+import { Parents } from './screens/Parents';
+import { addPlayed } from './daily';
 
 // three.js is big: load it only once a player is picked.
 const Stage = lazy(() => import('./three/Stage'));
@@ -19,7 +21,8 @@ type Screen =
   | { name: 'game'; ops: Op[]; round: number }
   | { name: 'path' }
   | { name: 'shop' }
-  | { name: 'house' };
+  | { name: 'house' }
+  | { name: 'parents' };
 
 export default function App() {
   const [data, setData] = useState<AppData>(loadData);
@@ -48,6 +51,7 @@ export default function App() {
         bricks: p.bricks + (delta.bricks ?? 0),
         totalCorrect: p.totalCorrect + (delta.correct ?? 0),
         skill: delta.skill ?? p.skill,
+        daily: delta.playedMs ? addPlayed(p.daily, delta.playedMs) : p.daily,
       })),
     [update],
   );
@@ -90,6 +94,8 @@ export default function App() {
         }
       />
     );
+  } else if (screen.name === 'parents') {
+    body = <Parents data={data} onBack={() => setScreen({ name: 'profiles' })} />;
   } else if (screen.name === 'profiles' || !profile) {
     body = (
       <ProfilePicker
@@ -100,6 +106,7 @@ export default function App() {
         }}
         onEdit={(id) => setScreen({ name: 'edit', id })}
         onAdd={() => setScreen({ name: 'edit', id: null })}
+        onParents={() => setScreen({ name: 'parents' })}
       />
     );
   } else if (profile.age === undefined) {

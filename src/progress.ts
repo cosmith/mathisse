@@ -2,7 +2,7 @@ import { ALL_FACTS, factsOfTable, TABLE_ORDER, type Fact, type Op } from './fact
 import { level, retrievability, type Level } from './fsrs';
 import type { Profile } from './store';
 
-const UNLOCK_RATIO = 0.8;
+export const UNLOCK_RATIO = 0.8;
 
 export function tableStats(p: Profile, op: Op, n: number) {
   const counts: Record<Level, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };

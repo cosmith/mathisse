@@ -6,13 +6,13 @@ import { newSession, pickNext } from '../scheduler';
 import * as sfx from '../sound';
 import type { Avatar as AvatarT, Profile, Theme } from '../store';
 import { Avatar } from '../components/Avatar';
-import { bubblesOnScreen, clamp01, riseDuration, SKILL_STEP, startSkill, tuning } from '../difficulty';
+import { bubblesOnScreen, clamp01, GAME, riseDuration, SKILL_STEP, startSkill, tuning } from '../difficulty';
+import { canPlayToday, remainingToday } from '../daily';
+import { SessionLog } from '../log';
 import { bumpStage, SPITTERS, stage, type Bubble } from '../three/stage';
 import { worldMeta } from '../worlds';
 
-const SESSION_SIZE = 20;
-const EXTRA_FOR_RELEARN = 6;
-const SPAWN_GAP = 1400;
+const { sessionSize: SESSION_SIZE, extraForRelearn: EXTRA_FOR_RELEARN, spawnGapMs: SPAWN_GAP } = GAME;
 const HUES = [195, 280, 330, 150, 45, 215, 10];
 
 export interface Delta {
@@ -23,6 +23,8 @@ export interface Delta {
   bricks?: number;
   correct?: number;
   skill?: number;
+  /** Active play time to add to today's total. */
+  playedMs?: number;
 }
 
 interface Props {
@@ -54,6 +56,22 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const doneRef = useRef(false);
   const typedRef = useRef('');
   const unlockedAtStart = useRef(ops.map((o) => unlockedTables(profile, o).length));
+
+  // Daily time limit: only active play counts. When time is up, no new bubble comes
+  // and the game ends once the bubbles on screen are gone.
+  const leftAtStart = useRef(remainingToday(profile));
+  const activeMs = useRef(0);
+  const flushedMs = useRef(0);
+  const timeUpRef = useRef(false);
+  const [timeUp, setTimeUp] = useState(false);
+  const flushPlayed = () => {
+    const d = activeMs.current - flushedMs.current;
+    if (d <= 0) return;
+    flushedMs.current = activeMs.current;
+    apply({ playedMs: d });
+  };
+  const sessionLog = useRef<SessionLog | null>(null);
+  if (!sessionLog.current) sessionLog.current = new SessionLog(profile, ops, theme, skillRef.current);
 
   const stats = useRef({ points: 0, coins: 0, stars: 0, bricks: 0, combo: 0, best: 0, missed: [] as Fact[], mastered: [] as Fact[] });
 
@@ -112,6 +130,25 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       rerender();
     }, ms);
 
+  const logAnswer = (b: Bubble, now: number, since: number, g: Grade | null, l0: number) => {
+    sessionLog.current?.answer({
+      t: Date.now(),
+      f: b.fact.id,
+      out: b.state === 'pop' ? 'pop' : 'miss',
+      learn: b.learn,
+      first: b.firstTest,
+      g,
+      rt: Math.round(since),
+      age: Math.round(now - b.spawn),
+      rise: Math.round(b.duration),
+      err: b.err,
+      up: bubblesRef.current.filter((x) => x.state === 'up').length + 1,
+      sk: Math.round(b.sk * 1000) / 1000,
+      l0,
+      l1: level(profileRef.current.cards[b.fact.id]),
+    });
+  };
+
   const popBubble = (b: Bubble, now: number) => {
     b.state = 'pop';
     const st = sessionRef.current;
@@ -119,16 +156,20 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
     const since = now - Math.max(b.spawn, lastResolveRef.current);
     lastResolveRef.current = now;
     let delta: Delta = { coins: 1, correct: 1 };
+    const l0 = level(profileRef.current.cards[b.fact.id]);
+    let grade: Grade | null = null;
 
     if (b.learn) {
       st.relearn.push({ id: b.fact.id, readyAt: st.served + 3, learn: false });
     } else {
-      let g: Grade = b.err ? 1 : since < 4000 ? 4 : since < 9000 ? 3 : 2;
+      let g: Grade = b.err ? 1 : since < GAME.gradeFastMs ? 4 : since < GAME.gradeGoodMs ? 3 : 2;
       if (b.firstTest && g === 4) g = 3;
+      grade = g;
       delta = { ...delta, ...record(b, g) };
       if (g === 1) st.relearn.push({ id: b.fact.id, readyAt: st.served + 4, learn: false });
       nudgeSkill(g === 4 ? SKILL_STEP.fast : g === 3 ? SKILL_STEP.good : SKILL_STEP.slow);
     }
+    logAnswer(b, now, since, grade, l0);
 
     s.points++;
     s.coins++;
@@ -157,9 +198,11 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
 
   const missBubble = (b: Bubble, now: number) => {
     b.state = 'miss';
+    const since = now - Math.max(b.spawn, lastResolveRef.current);
     lastResolveRef.current = now;
     const st = sessionRef.current;
     stats.current.combo = 0;
+    const l0 = level(profileRef.current.cards[b.fact.id]);
     if (b.learn) {
       st.relearn.push({ id: b.fact.id, readyAt: st.served + 2, learn: true });
     } else {
@@ -167,6 +210,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       st.relearn.push({ id: b.fact.id, readyAt: st.served + 3, learn: false });
       if (!stats.current.missed.some((f) => f.id === b.fact.id)) stats.current.missed.push(b.fact);
     }
+    logAnswer(b, now, since, b.learn ? null : 1, l0);
     nudgeSkill(SKILL_STEP.miss);
     sfx.miss();
     removeLater(b, 2200);
@@ -205,6 +249,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       px: -999,
       py: -999,
       grow: 0,
+      sk: skillRef.current,
     });
     stage.spits[spitter] = performance.now();
     sfx.whoosh();
@@ -239,8 +284,11 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   // Main animation loop.
   useEffect(() => {
     let raf = 0;
+    let lastT = performance.now();
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
+      const dt = Math.min(250, Math.max(0, t - lastT));
+      lastT = t;
       if (pausedRef.current) return;
       const { w: W, h: H } = sizeRef.current;
       if (!W) return;
@@ -249,7 +297,17 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       let upCount = 0;
       for (const b of bubbles) if (b.state === 'up') upCount++;
 
-      if (!doneRef.current && st.served < limit() && upCount < bubblesOnScreen(tune, skillRef.current, st.served) && t - lastSpawnRef.current > SPAWN_GAP) {
+      if (!doneRef.current && !document.hidden) {
+        activeMs.current += dt;
+        if (activeMs.current - flushedMs.current > 5000) flushPlayed();
+        if (!timeUpRef.current && activeMs.current >= leftAtStart.current) {
+          timeUpRef.current = true;
+          setTimeUp(true);
+          if (st.served > 0) showToast('⏳ Dernières bulles !');
+        }
+      }
+
+      if (!doneRef.current && !timeUpRef.current && st.served < limit() && upCount < bubblesOnScreen(tune, skillRef.current, st.served) && t - lastSpawnRef.current > SPAWN_GAP) {
         spawn(t, W, H);
       }
 
@@ -272,8 +330,15 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
         b.grow = grow;
       }
 
-      if (!doneRef.current && st.served >= limit() && bubbles.length === 0) {
+      if (!doneRef.current && (st.served >= limit() || timeUpRef.current) && bubbles.length === 0) {
         doneRef.current = true;
+        flushPlayed();
+        sessionLog.current?.end({
+          reason: timeUpRef.current ? 'timeup' : 'done',
+          activeMs: Math.round(activeMs.current),
+          skill1: skillRef.current,
+          served: st.served,
+        });
         window.setTimeout(() => {
           sfx.fanfare();
           setDone(true);
@@ -284,6 +349,17 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Leaving mid-game: save the time played and close the log.
+  useEffect(
+    () => () => {
+      flushPlayed();
+      if (!doneRef.current)
+        sessionLog.current?.end({ reason: 'quit', activeMs: Math.round(activeMs.current), skill1: skillRef.current, served: sessionRef.current.served });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   const setPause = (v: boolean) => {
     if (v === pausedRef.current || doneRef.current) return;
@@ -311,6 +387,11 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const wrongInput = () => {
     sfx.wrong();
     stage.wrongAt = performance.now();
+    sessionLog.current?.wrong({
+      t: Date.now(),
+      typed: typedRef.current,
+      on: bubblesRef.current.filter((b) => b.state === 'up').map((b) => b.fact.id),
+    });
     stats.current.combo = 0;
     nudgeSkill(SKILL_STEP.wrong);
     const up = bubblesRef.current.filter((b) => b.state === 'up');
@@ -387,6 +468,8 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const progress = Math.min(1, st.served / SESSION_SIZE);
   const newlyUnlocked = done && ops.some((o, i) => unlockedTables(profile, o).length > unlockedAtStart.current[i]);
   const world = worldMeta(theme);
+  // Out of time for today (or so little left that another game would stop at once).
+  const dayOver = done && (timeUp || !canPlayToday(profile));
 
   return (
     <div className={`game theme-${theme}`}>
@@ -398,6 +481,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
           <div style={{ width: `${progress * 100}%` }} />
         </div>
         <div className="game-score">
+          <TimeLeft left={() => leftAtStart.current - activeMs.current} />
           <span>🪙 {profile.coins}</span>
           <span>⭐ {profile.stars}</span>
         </div>
@@ -432,6 +516,12 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
           <div className="card center summary">
             <Avatar avatar={profile.avatar} size={90} className="bounce" />
             <h2>Bravo {profile.name} !</h2>
+            {dayOver && (
+              <div className="day-over">
+                <b>🌙 C'est fini pour aujourd'hui !</b>
+                <span>Tu as joué tes 5 minutes. Reviens demain pour continuer ton chemin.</span>
+              </div>
+            )}
             <div className="summary-stats">
               <div>
                 <b>{s.points}</b>
@@ -450,7 +540,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
                 <span>🧱 briques</span>
               </div>
             </div>
-            {newlyUnlocked && <p className="unlock">🔓 Nouvelle table débloquée dans ton arbre !</p>}
+            {newlyUnlocked && <p className="unlock">🔓 Nouvelle table débloquée sur ton chemin !</p>}
             {s.mastered.length > 0 && (
               <p>
                 ✅ Maîtrisés : <b>{s.mastered.map((f) => `${f.text} = ${f.answer}`).join(', ')}</b>
@@ -468,12 +558,20 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
                 </div>
               </div>
             )}
-            <button className="btn big" onClick={onReplay}>
-              {world.emoji} Rejouer
-            </button>
-            <button className="btn ghost" onClick={onExit}>
-              Retour
-            </button>
+            {dayOver ? (
+              <button className="btn big" onClick={onExit}>
+                À demain ! 👋
+              </button>
+            ) : (
+              <>
+                <button className="btn big" onClick={onReplay}>
+                  {world.emoji} Rejouer
+                </button>
+                <button className="btn ghost" onClick={onExit}>
+                  Retour
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -488,6 +586,20 @@ const Mascot = memo(function Mascot({ avatar, mascotRef }: { avatar: AvatarT; ma
     </div>
   );
 });
+
+/** Countdown shown during the last minute of the day's play time. */
+function TimeLeft({ left }: { left: () => number }) {
+  const fn = useRef(left);
+  fn.current = left;
+  const [ms, setMs] = useState(left);
+  useEffect(() => {
+    const id = window.setInterval(() => setMs(fn.current()), 500);
+    return () => window.clearInterval(id);
+  }, []);
+  if (ms > 60_000) return null;
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return <span className={`time-left ${sec === 0 ? 'out' : ''}`}>⏳ {sec > 0 ? `0:${String(sec).padStart(2, '0')}` : 'fini'}</span>;
+}
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
 const Keypad = memo(function Keypad({ press }: { press: (k: string) => void }) {

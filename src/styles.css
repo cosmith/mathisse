@@ -1569,3 +1569,113 @@ h2 {
 .house-card .hint {
   margin: 0;
 }
+
+/* ===== Daily limit ===== */
+.tomorrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 24px;
+}
+.tomorrow-moon {
+  font-size: 2.6rem;
+  line-height: 1;
+  animation: bounce-soft 2.4s ease-in-out infinite;
+}
+.tomorrow b {
+  display: block;
+  font-size: 1.35rem;
+}
+.tomorrow span {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.day-over {
+  background: linear-gradient(135deg, #2b2d6e, #5a4bb5);
+  color: #fff;
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+.day-over b {
+  font-size: 1.1rem;
+}
+.day-over span {
+  font-size: 0.92rem;
+  opacity: 0.9;
+}
+.time-left {
+  background: #fff3d6 !important;
+  color: #9a5b00;
+  animation: pulse 1s ease-in-out infinite;
+}
+.time-left.out {
+  background: #ffe1e1 !important;
+  color: #b02531;
+  animation: none;
+}
+
+/* ===== Parents ===== */
+.parents-link {
+  display: block;
+  margin: 26px auto 0;
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  padding: 8px 16px;
+}
+.parents h1 {
+  text-align: center;
+}
+.parents .card {
+  margin-top: 14px;
+}
+.parents h2 {
+  font-size: 1.2rem;
+  margin: 0 0 4px;
+}
+.hint.left {
+  text-align: left;
+}
+.today-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.today-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.today-row b {
+  width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.today-row small {
+  width: 40px;
+  text-align: right;
+  font-weight: 600;
+}
+.today-row .bar {
+  background: #eef0f7;
+}
+.export-stats {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.export-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.export-msg {
+  margin: 10px 0 0;
+  color: #2a9d5c;
+  font-weight: 600;
+}

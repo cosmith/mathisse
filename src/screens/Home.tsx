@@ -4,6 +4,7 @@ import { dueFacts, opStats } from '../progress';
 import { enabledOps, type Profile, type Theme } from '../store';
 import { Avatar } from '../components/Avatar';
 import { WORLDS, worldMeta } from '../worlds';
+import { canPlayToday, DAILY_LIMIT_MS, minutesLabel, remainingToday } from '../daily';
 
 export function Currency({ p }: { p: Profile }) {
   return (
@@ -39,6 +40,8 @@ export function Home({
   const due = dueFacts(profile, ops, Date.now()).length;
 
   const world = worldMeta(theme);
+  const left = remainingToday(profile);
+  const canPlay = canPlayToday(profile);
   const worldsRef = useRef<HTMLDivElement>(null);
 
   // Keep the chosen world visible in the scrolling picker.
@@ -88,12 +91,22 @@ export function Home({
 
       {!choosing ? (
         <div className="menu">
-          <button className="btn big play" onClick={() => setChoosing(true)}>
-            ▶ Jouer
-            <small>
-              {world.emoji} {world.name}
-            </small>
-          </button>
+          {canPlay ? (
+            <button className="btn big play" onClick={() => setChoosing(true)}>
+              ▶ Jouer
+              <small>
+                {world.emoji} {world.name} · encore {minutesLabel(left)} aujourd'hui
+              </small>
+            </button>
+          ) : (
+            <div className="tomorrow glass">
+              <span className="tomorrow-moon">🌙</span>
+              <div>
+                <b>À demain !</b>
+                <span>Tu as joué tes {Math.round(DAILY_LIMIT_MS / 60_000)} minutes aujourd'hui. Bravo ! Tu peux encore regarder ton chemin et ta maison.</span>
+              </div>
+            </div>
+          )}
           <div className="menu-row">
             <button className="tile" onClick={onPath}>
               <span>🗺️</span>Mon chemin

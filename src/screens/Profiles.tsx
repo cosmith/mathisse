@@ -8,11 +8,13 @@ export function ProfilePicker({
   onPick,
   onEdit,
   onAdd,
+  onParents,
 }: {
   profiles: Profile[];
   onPick: (id: string) => void;
   onEdit: (id: string) => void;
   onAdd: () => void;
+  onParents: () => void;
 }) {
   return (
     <div className="screen picker">
@@ -42,6 +44,9 @@ export function ProfilePicker({
           <div className="profile-name">Quelqu'un d'autre</div>
         </div>
       </div>
+      <button className="link parents-link" onClick={onParents}>
+        👪 Espace parents
+      </button>
     </div>
   );
 }

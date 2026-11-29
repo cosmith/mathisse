@@ -24,6 +24,8 @@ export interface Bubble {
   py: number;
   /** 0..1 growth right after being spat out. */
   grow: number;
+  /** Adaptive speed level when it was spawned (for the play log). */
+  sk: number;
 }
 
 export type StageMode = 'home' | 'game';
