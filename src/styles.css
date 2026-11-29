@@ -935,10 +935,9 @@ h2 {
 
 /* ===== Glass UI over the 3D world ===== */
 .glass {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  /* No backdrop-filter: blurring over a canvas that redraws every frame is slow on phones. */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.84));
+  border: 1px solid rgba(255, 255, 255, 0.8);
   box-shadow: 0 12px 34px rgba(10, 20, 60, 0.18);
 }
 .pill {
