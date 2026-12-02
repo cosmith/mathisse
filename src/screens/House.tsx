@@ -38,7 +38,7 @@ export function House({ profile, update, onBack }: { profile: Profile; update: (
   return (
     <div className="house-screen">
       <div ref={avatarRef} hidden>
-        <Avatar avatar={profile.avatar} size={256} />
+        <Avatar avatar={profile.avatar} size={384} wide />
       </div>
       <Suspense fallback={<div className="house-canvas house-loading" />}>
         <HouseScene stage={profile.house} built={built} avatarSvg={avatarSvg} flagColor={profile.avatar.color} />

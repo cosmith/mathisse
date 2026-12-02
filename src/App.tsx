@@ -47,7 +47,6 @@ export default function App() {
         ...p,
         cards: delta.cardId && delta.card ? { ...p.cards, [delta.cardId]: delta.card } : p.cards,
         coins: p.coins + (delta.coins ?? 0),
-        stars: p.stars + (delta.stars ?? 0),
         bricks: p.bricks + (delta.bricks ?? 0),
         totalCorrect: p.totalCorrect + (delta.correct ?? 0),
         skill: delta.skill ?? p.skill,
@@ -122,6 +121,7 @@ export default function App() {
         onShop={() => setScreen({ name: 'shop' })}
         onHouse={() => setScreen({ name: 'house' })}
         onSwitch={() => setScreen({ name: 'profiles' })}
+        onDismissBonus={() => update((p) => ({ ...p, starBonus: undefined }))}
       />
     );
   } else if (screen.name === 'game') {

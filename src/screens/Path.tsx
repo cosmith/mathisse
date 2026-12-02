@@ -107,7 +107,7 @@ export function PathMap({ profile, onBack }: { profile: Profile; onBack: () => v
           </button>
           <h1>Mon chemin</h1>
           <div className="pill path-total" title="Calculs maîtrisés">
-            ⭐ {total.mastered}/{total.total}
+            🏆 {total.mastered}/{total.total}
           </div>
         </div>
         {ops.length > 1 && (
@@ -160,7 +160,7 @@ export function PathMap({ profile, onBack }: { profile: Profile; onBack: () => v
                 )}
                 {isCurrent && (
                   <span className={`here ${x < 200 ? 'right' : 'left'}`}>
-                    <Avatar avatar={profile.avatar} size={58} />
+                    <Avatar avatar={profile.avatar} size={84} wide />
                     <span className="here-tag">Tu es ici</span>
                   </span>
                 )}

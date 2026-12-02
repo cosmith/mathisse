@@ -6,7 +6,7 @@ import { newSession, pickNext } from '../scheduler';
 import * as sfx from '../sound';
 import type { Avatar as AvatarT, Profile, Theme } from '../store';
 import { Avatar } from '../components/Avatar';
-import { bubblesOnScreen, clamp01, GAME, riseDuration, SKILL_STEP, startSkill, tuning } from '../difficulty';
+import { bubblesOnScreen, clamp01, GAME, gradeTime, riseDuration, SKILL_STEP, startSkill, tuning } from '../difficulty';
 import { canPlayToday, remainingToday } from '../daily';
 import { SessionLog } from '../log';
 import { bumpStage, SPITTERS, stage, type Bubble } from '../three/stage';
@@ -19,7 +19,6 @@ export interface Delta {
   cardId?: string;
   card?: ReturnType<typeof review>;
   coins?: number;
-  stars?: number;
   bricks?: number;
   correct?: number;
   skill?: number;
@@ -73,7 +72,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const sessionLog = useRef<SessionLog | null>(null);
   if (!sessionLog.current) sessionLog.current = new SessionLog(profile, ops, theme, skillRef.current);
 
-  const stats = useRef({ points: 0, coins: 0, stars: 0, bricks: 0, combo: 0, best: 0, missed: [] as Fact[], mastered: [] as Fact[] });
+  const stats = useRef({ points: 0, coins: 0, bricks: 0, combo: 0, best: 0, missed: [] as Fact[], mastered: [] as Fact[] });
 
   const [, setVersion] = useState(0);
   const rerender = useCallback(() => {
@@ -162,7 +161,8 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
     if (b.learn) {
       st.relearn.push({ id: b.fact.id, readyAt: st.served + 3, learn: false });
     } else {
-      let g: Grade = b.err ? 1 : since < GAME.gradeFastMs ? 4 : since < GAME.gradeGoodMs ? 3 : 2;
+      const gt = gradeTime(since, now - b.spawn);
+      let g: Grade = b.err ? 1 : gt < GAME.gradeFastMs ? 4 : gt < GAME.gradeGoodMs ? 3 : 2;
       if (b.firstTest && g === 4) g = 3;
       grade = g;
       delta = { ...delta, ...record(b, g) };
@@ -180,11 +180,9 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       s.bricks++;
     }
     if (s.combo % 5 === 0) {
-      delta.stars = 1;
-      s.stars++;
       window.setTimeout(() => {
         sfx.star();
-        showToast(`⭐ ${s.combo} d'affilée ! Super !`);
+        showToast(`🔥 ${s.combo} d'affilée ! Super !`);
       }, 150);
     }
     delta.skill = skillRef.current;
@@ -483,7 +481,6 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
         <div className="game-score">
           <TimeLeft left={() => leftAtStart.current - activeMs.current} />
           <span>🪙 {profile.coins}</span>
-          <span>⭐ {profile.stars}</span>
         </div>
       </div>
 
@@ -514,7 +511,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       {done && (
         <div className="overlay">
           <div className="card center summary">
-            <Avatar avatar={profile.avatar} size={90} className="bounce" />
+            <Avatar avatar={profile.avatar} size={130} wide className="bounce" />
             <h2>Bravo {profile.name} !</h2>
             {dayOver && (
               <div className="day-over">
@@ -530,10 +527,6 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
               <div>
                 <b>+{s.coins}</b>
                 <span>🪙 pièces</span>
-              </div>
-              <div>
-                <b>+{s.stars}</b>
-                <span>⭐ étoiles</span>
               </div>
               <div>
                 <b>+{s.bricks}</b>
@@ -582,7 +575,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
 const Mascot = memo(function Mascot({ avatar, mascotRef }: { avatar: AvatarT; mascotRef: React.RefObject<HTMLDivElement | null> }) {
   return (
     <div ref={mascotRef} className="mascot">
-      <Avatar avatar={avatar} size={56} />
+      <Avatar avatar={avatar} size={84} wide />
     </div>
   );
 });

@@ -25,7 +25,7 @@ export interface AnswerEvent {
   first: boolean;
   /** FSRS grade given (1 again, 2 hard, 3 good, 4 easy), null for learn bubbles */
   g: number | null;
-  /** ms used for the grade: since the bubble appeared, or since the previous answer if later */
+  /** ms since the bubble appeared, or since the previous answer if that came later */
   rt: number;
   /** ms since the bubble appeared */
   age: number;
@@ -214,7 +214,8 @@ export function buildExport(data: AppData) {
   }
   return {
     app: 'mathisse',
-    format: 1,
+    format: 2,
+    dataRev: data.rev ?? 1,
     exportedAt: new Date().toISOString(),
     build: __BUILD__,
     device: { userAgent: navigator.userAgent, screen: [screen.width, screen.height], dpr: window.devicePixelRatio },
@@ -237,7 +238,6 @@ export function buildExport(data: AppData) {
       skill: p.skill ?? null,
       ops: p.ops,
       coins: p.coins,
-      stars: p.stars,
       bricks: p.bricks,
       house: p.house,
       totalCorrect: p.totalCorrect,

@@ -10,7 +10,6 @@ export function Currency({ p }: { p: Profile }) {
   return (
     <div className="currency">
       <span>🪙 {p.coins}</span>
-      <span>⭐ {p.stars}</span>
       <span>🧱 {p.bricks}</span>
     </div>
   );
@@ -25,6 +24,7 @@ export function Home({
   onShop,
   onHouse,
   onSwitch,
+  onDismissBonus,
 }: {
   profile: Profile;
   theme: Theme;
@@ -34,6 +34,7 @@ export function Home({
   onShop: () => void;
   onHouse: () => void;
   onSwitch: () => void;
+  onDismissBonus: () => void;
 }) {
   const ops = enabledOps(profile);
   const [choosing, setChoosing] = useState(false);
@@ -59,7 +60,7 @@ export function Home({
         <Currency p={profile} />
       </div>
       <div className="hero glass">
-        <Avatar avatar={profile.avatar} size={choosing ? 72 : 110} className="bounce-soft" />
+        <Avatar avatar={profile.avatar} size={choosing ? 100 : 150} wide className="bounce-soft" />
         <div className="hero-text">
           <h1>Salut {profile.name} !</h1>
           <p className="subtitle">
@@ -86,6 +87,17 @@ export function Home({
           )}
         </div>
       </div>
+
+      {!!profile.starBonus && (
+        <button className="bonus glass" onClick={onDismissBonus}>
+          <span className="bonus-icon">🎁</span>
+          <span>
+            <b>Les étoiles sont devenues des pièces !</b>
+            <small>Tu as reçu {profile.starBonus} 🪙 pour tes étoiles. Va voir la boutique, il y a plein de nouveautés.</small>
+          </span>
+          <span className="bonus-ok">OK</span>
+        </button>
+      )}
 
       <div className="home-spacer" />
 

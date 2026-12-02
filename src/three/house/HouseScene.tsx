@@ -818,9 +818,10 @@ function AvatarSprite({ svg, cheer }: { svg: string; cheer: { current: number } 
     img.onload = () => {
       if (!alive) return;
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 310;
-      c.getContext('2d')!.drawImage(img, 0, 0, 256, 310);
+      // Wide avatar frame: 194 x 164 units, the body is 120 units wide.
+      c.width = 388;
+      c.height = 328;
+      c.getContext('2d')!.drawImage(img, 0, 0, 388, 328);
       const t = new CanvasTexture(c);
       t.colorSpace = SRGBColorSpace;
       setTex((old) => {
@@ -852,8 +853,8 @@ function AvatarSprite({ svg, cheer }: { svg: string; cheer: { current: number } 
       </mesh>
       <group ref={g}>
         <sprite
-          position-y={0.6}
-          scale={[1.0, 1.21, 1]}
+          position-y={0.625}
+          scale={[1.617, 1.367, 1]}
           onClick={(e) => {
             e.stopPropagation();
             cheer.current = 1e9;

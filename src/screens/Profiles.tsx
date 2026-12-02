@@ -25,7 +25,7 @@ export function ProfilePicker({
       <div className="profile-grid">
         {profiles.map((p) => (
           <div key={p.id} className="profile-card" onClick={() => onPick(p.id)}>
-            <Avatar avatar={p.avatar} size={96} />
+            <Avatar avatar={p.avatar} size={130} wide />
             <div className="profile-name">{p.name}</div>
             <button
               className="gear"
@@ -74,7 +74,7 @@ export function EditProfile({
       <div className="card form">
         <h2>{profile ? `Réglages de ${profile.name}` : 'Nouveau joueur'}</h2>
         <div className="center">
-          <Avatar avatar={{ color, head: profile?.avatar.head ?? null, face: profile?.avatar.face ?? null }} size={100} />
+          <Avatar avatar={{ head: null, face: null, ...profile?.avatar, color }} size={140} wide />
         </div>
         <label>
           Prénom
@@ -145,7 +145,7 @@ export function AskAge({ profile, onSave, onBack }: { profile: Profile; onSave: 
   return (
     <div className="screen">
       <div className="card center ask-age">
-        <Avatar avatar={profile.avatar} size={100} className="bounce-soft" />
+        <Avatar avatar={profile.avatar} size={140} wide className="bounce-soft" />
         <h2>Quel âge as-tu, {profile.name} ?</h2>
         <p className="hint">Le jeu va plus ou moins vite selon l'âge, puis s'adapte à ta façon de jouer.</p>
         <AgePicker value={null} onChange={onSave} />
