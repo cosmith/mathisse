@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { OP_INFO, type Op } from '../facts';
 import { dueFacts, opStats } from '../progress';
 import { enabledOps, type Profile, type Theme } from '../store';
 import { Avatar } from '../components/Avatar';
-import { WORLDS, worldMeta } from '../worlds';
+import { WORLDS } from '../worlds';
 import { canPlayToday, GAMES_PER_DAY, gamesLabel, gamesLeft } from '../daily';
 
 export function Currency({ p }: { p: Profile }) {
@@ -19,6 +19,8 @@ export function Home({
   profile,
   theme,
   onTheme,
+  choosing,
+  setChoosing,
   onPlay,
   onPath,
   onShop,
@@ -29,6 +31,8 @@ export function Home({
   profile: Profile;
   theme: Theme;
   onTheme: (t: Theme) => void;
+  choosing: boolean;
+  setChoosing: (v: boolean) => void;
   onPlay: (ops: Op[]) => void;
   onPath: () => void;
   onShop: () => void;
@@ -37,10 +41,8 @@ export function Home({
   onDismissBonus: () => void;
 }) {
   const ops = enabledOps(profile);
-  const [choosing, setChoosing] = useState(false);
   const due = dueFacts(profile, ops, Date.now()).length;
 
-  const world = worldMeta(theme);
   const left = gamesLeft(profile);
   const canPlay = canPlayToday(profile);
   const worldsRef = useRef<HTMLDivElement>(null);
@@ -99,7 +101,31 @@ export function Home({
         </button>
       )}
 
-      <div className="home-spacer" />
+      <div className="home-spacer">
+        {!choosing && canPlay && (
+          <div className="world-pick-home">
+          <div className="world-pick-title">Choisis ton monde</div>
+          <div className="world-bubbles" aria-label="Les mondes">
+            {WORLDS.map((w, i) => (
+              <button
+                key={w.id}
+                className="wbubble"
+                style={{ ['--d' as string]: `${-i * 0.9}s`, ['--s' as string]: [1, 0.86, 1.08, 0.9, 0.96][i] }}
+                onClick={() => {
+                  onTheme(w.id);
+                  setChoosing(true);
+                }}
+              >
+                <span className="wbubble-ball" style={{ background: w.swatch }}>
+                  <span>{w.emoji}</span>
+                </span>
+                <span className="wbubble-name">{w.name}</span>
+              </button>
+            ))}
+          </div>
+          </div>
+        )}
+      </div>
 
       {!choosing ? (
         <div className="menu">
@@ -107,7 +133,7 @@ export function Home({
             <button className="btn big play" onClick={() => setChoosing(true)}>
               ▶ Jouer
               <small>
-                {world.emoji} {world.name} · encore {gamesLabel(left)} aujourd'hui
+                encore {gamesLabel(left)} aujourd'hui
               </small>
             </button>
           ) : (

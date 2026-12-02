@@ -28,6 +28,8 @@ export default function App() {
   const [data, setData] = useState<AppData>(loadData);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>({ name: 'profiles' });
+  // On the home screen, the 3D world only shows once the child is choosing where to play.
+  const [choosing, setChoosing] = useState(false);
 
   useEffect(() => saveData(data), [data]);
   useEffect(() => setMuted(data.muted), [data.muted]);
@@ -116,11 +118,19 @@ export default function App() {
         profile={profile}
         theme={data.theme}
         onTheme={(theme) => setData((d) => ({ ...d, theme }))}
-        onPlay={(ops) => setScreen({ name: 'game', ops, round: Date.now() })}
+        choosing={choosing}
+        setChoosing={setChoosing}
+        onPlay={(ops) => {
+          setChoosing(false);
+          setScreen({ name: 'game', ops, round: Date.now() });
+        }}
         onPath={() => setScreen({ name: 'path' })}
         onShop={() => setScreen({ name: 'shop' })}
         onHouse={() => setScreen({ name: 'house' })}
-        onSwitch={() => setScreen({ name: 'profiles' })}
+        onSwitch={() => {
+          setChoosing(false);
+          setScreen({ name: 'profiles' });
+        }}
         onDismissBonus={() => update((p) => ({ ...p, starBonus: undefined }))}
       />
     );
@@ -144,7 +154,7 @@ export default function App() {
     body = <House profile={profile} update={update} onBack={() => setScreen({ name: 'home' })} />;
   }
 
-  const showStage = !!profile && profile.age !== undefined && (screen.name === 'home' || screen.name === 'game');
+  const showStage = !!profile && profile.age !== undefined && (screen.name === 'game' || (screen.name === 'home' && choosing));
 
   return (
     <div className={`app ${showStage ? 'with-stage' : ''}`}>
