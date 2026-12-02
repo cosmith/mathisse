@@ -239,27 +239,39 @@ function Windows({ kit }: { kit: Kit }) {
   );
 }
 
+/**
+ * Gable roof: the ridge runs from front to back, so the brick gables of the walls
+ * (front, with the round attic window, and back) close it at both ends.
+ */
 function Roof({ kit }: { kit: Kit }) {
-  const half = WD / 2 + OVER;
-  const L = Math.hypot(half, RISE * (half / (WD / 2)));
-  const a = Math.atan2(RISE, WD / 2);
-  const len = WW + 0.5;
+  const a = Math.atan2(RISE, WW / 2);
+  const span = WW / 2 + OVER; // horizontal reach of one slope, overhang included
+  const L = span / Math.cos(a);
+  const depth = WD + 0.5;
+  const t = 0.1;
   return (
     <group>
-      {[1, -1].map((side) => (
-        <mesh
-          key={side}
-          material={kit.mat.roof}
-          position={[0, RIDGE - (Math.sin(a) * L) / 2 + 0.06, HZ + (side * Math.cos(a) * L) / 2]}
-          rotation-x={side * a}
-        >
-          <boxGeometry args={[len, 0.1, L]} />
-        </mesh>
-      ))}
-      <mesh material={kit.mat.roofDark} position={[0, RIDGE + 0.08, HZ]} rotation-z={Math.PI / 2}>
-        <cylinderGeometry args={[0.09, 0.09, len + 0.04, 12]} />
+      {[1, -1].map((side) => {
+        // centre of the slope, lifted by half its thickness so it rests on the gables
+        const x = side * (span / 2 + (Math.sin(a) * t) / 2);
+        const y = RIDGE - (span / 2) * Math.tan(a) + (Math.cos(a) * t) / 2;
+        return (
+          <group key={side} position={[x, y, HZ]} rotation-z={-side * a}>
+            <mesh material={kit.mat.roof}>
+              <boxGeometry args={[L, t, depth]} />
+            </mesh>
+            {[1, -1].map((end) => (
+              <mesh key={end} material={kit.mat.white} position={[0, -0.01, (end * depth) / 2]}>
+                <boxGeometry args={[L + 0.02, t + 0.06, 0.07]} />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+      <mesh material={kit.mat.roofDark} position={[0, RIDGE + 0.09, HZ]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[0.09, 0.09, depth + 0.04, 12]} />
       </mesh>
-      {/* attic round window */}
+      {/* attic round window, on the front gable */}
       <mesh material={kit.mat.white} position={[0, TOPW + 0.45, FRONT + 0.02]}>
         <circleGeometry args={[0.22, 24]} />
       </mesh>
@@ -448,7 +460,7 @@ function Flag({ kit, color }: { kit: Kit; color: string }) {
   useDispose(geo, mat);
   useFrame((s) => (mat.uniforms.uTime.value = s.clock.elapsedTime));
   return (
-    <group position={[-1.1, RIDGE + 0.05, HZ]}>
+    <group position={[0, RIDGE + 0.1, HZ - 0.95]}>
       <mesh material={kit.mat.grey} position-y={0.55}>
         <cylinderGeometry args={[0.025, 0.03, 1.1, 8]} />
       </mesh>
@@ -578,7 +590,7 @@ const PARTS: PartDef[] = [
   { C: Garden, anim: 'grow', anchor: [0, 0.1, FRONT + 0.6] },
   { C: BigTree, anim: 'grow', anchor: [-2.85, 0.1, 0.75] },
   { C: Fence, anim: 'grow', anchor: [0, 0.2, FENCE_R] },
-  { C: Flag, anim: 'drop', anchor: [-1.1, RIDGE, HZ] },
+  { C: Flag, anim: 'drop', anchor: [0, RIDGE, HZ - 0.95] },
   { C: Cat, anim: 'drop', anchor: [0.78, 0.1, FRONT + 0.55] },
   { C: Rainbow, anim: 'grow', anchor: [0, 2, -3.6] },
 ];
