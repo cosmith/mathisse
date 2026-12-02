@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { OP_INFO, type Op } from '../facts';
 import { dueFacts, opStats } from '../progress';
 import { enabledOps, type Profile, type Theme } from '../store';
@@ -45,13 +44,6 @@ export function Home({
 
   const left = gamesLeft(profile);
   const canPlay = canPlayToday(profile);
-  const worldsRef = useRef<HTMLDivElement>(null);
-
-  // Keep the chosen world visible in the scrolling picker.
-  useEffect(() => {
-    const el = worldsRef.current?.querySelector<HTMLElement>('.world.on');
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-  }, [choosing, theme]);
 
   return (
     <div className="screen home">
@@ -101,31 +93,7 @@ export function Home({
         </button>
       )}
 
-      <div className="home-spacer">
-        {!choosing && canPlay && (
-          <div className="world-pick-home">
-          <div className="world-pick-title">Choisis ton monde</div>
-          <div className="world-bubbles" aria-label="Les mondes">
-            {WORLDS.map((w, i) => (
-              <button
-                key={w.id}
-                className="wbubble"
-                style={{ ['--d' as string]: `${-i * 0.9}s`, ['--s' as string]: [1, 0.86, 1.08, 0.9, 0.96][i] }}
-                onClick={() => {
-                  onTheme(w.id);
-                  setChoosing(true);
-                }}
-              >
-                <span className="wbubble-ball" style={{ background: w.swatch }}>
-                  <span>{w.emoji}</span>
-                </span>
-                <span className="wbubble-name">{w.name}</span>
-              </button>
-            ))}
-          </div>
-          </div>
-        )}
-      </div>
+      <div className="home-spacer" />
 
       {!choosing ? (
         <div className="menu">
@@ -160,17 +128,18 @@ export function Home({
       ) : (
         <div className="card chooser glass">
           <div className="label">Où jouer ?</div>
-          <div className="worlds" ref={worldsRef} role="radiogroup" aria-label="Monde">
+          <div className="worlds" role="radiogroup" aria-label="Monde">
             {WORLDS.map((w) => (
               <button
                 key={w.id}
                 role="radio"
                 aria-checked={theme === w.id}
                 className={`world ${theme === w.id ? 'on' : ''}`}
-                style={{ background: w.swatch }}
                 onClick={() => onTheme(w.id)}
               >
-                <span className="world-emoji">{w.emoji}</span>
+                <span className="world-orb" style={{ background: w.swatch }}>
+                  <span>{w.emoji}</span>
+                </span>
                 <span className="world-name">{w.name}</span>
               </button>
             ))}
