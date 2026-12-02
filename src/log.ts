@@ -4,7 +4,7 @@ import { LEVEL_INFO, level, RETENTION, W } from './fsrs';
 import { NEW_PER_SESSION } from './scheduler';
 import { ALL_FACTS, OPS, TABLE_ORDER } from './facts';
 import { tableStats, UNLOCK_RATIO, unlockedTables } from './progress';
-import { DAILY_LIMIT_MS } from './daily';
+import { GAME_MS, GAMES_PER_DAY } from './daily';
 
 /*
  * Play log, kept on the device so that progress can be exported and the game tuned.
@@ -220,7 +220,8 @@ export function buildExport(data: AppData) {
     build: __BUILD__,
     device: { userAgent: navigator.userAgent, screen: [screen.width, screen.height], dpr: window.devicePixelRatio },
     config: {
-      dailyLimitMs: DAILY_LIMIT_MS,
+      gamesPerDay: GAMES_PER_DAY,
+      gameMs: GAME_MS,
       game: GAME,
       skillStep: SKILL_STEP,
       defaultSkill: DEFAULT_SKILL,

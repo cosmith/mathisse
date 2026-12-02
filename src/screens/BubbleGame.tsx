@@ -7,7 +7,7 @@ import * as sfx from '../sound';
 import type { Avatar as AvatarT, Profile, Theme } from '../store';
 import { Avatar } from '../components/Avatar';
 import { bubblesOnScreen, clamp01, GAME, gradeTime, riseDuration, SKILL_STEP, startSkill, tuning } from '../difficulty';
-import { canPlayToday, remainingToday } from '../daily';
+import { canPlayToday, GAME_MS, GAMES_PER_DAY, gamesLabel, gamesLeft } from '../daily';
 import { SessionLog } from '../log';
 import { bumpStage, SPITTERS, stage, type Bubble } from '../three/stage';
 import { worldMeta } from '../worlds';
@@ -24,6 +24,8 @@ export interface Delta {
   skill?: number;
   /** Active play time to add to today's total. */
   playedMs?: number;
+  /** The first bubble of a game appeared: one of today's games is used. */
+  gameStarted?: boolean;
 }
 
 interface Props {
@@ -56,9 +58,8 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
   const typedRef = useRef('');
   const unlockedAtStart = useRef(ops.map((o) => unlockedTables(profile, o).length));
 
-  // Daily time limit: only active play counts. When time is up, no new bubble comes
-  // and the game ends once the bubbles on screen are gone.
-  const leftAtStart = useRef(remainingToday(profile));
+  // A game lasts GAME_MS of active play. When time is up, no new bubble comes and the
+  // game ends once the bubbles on screen are gone.
   const activeMs = useRef(0);
   const flushedMs = useRef(0);
   const timeUpRef = useRef(false);
@@ -222,6 +223,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
     lastSpawnRef.current = t;
     if (!pick) return;
     st.served++;
+    if (st.served === 1) apply({ gameStarted: true });
     st.recent = [pick.fact.id, ...st.recent].slice(0, 3);
 
     const size = Math.max(92, Math.min(W * 0.29, 150, H * 0.3));
@@ -298,7 +300,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
       if (!doneRef.current && !document.hidden) {
         activeMs.current += dt;
         if (activeMs.current - flushedMs.current > 5000) flushPlayed();
-        if (!timeUpRef.current && activeMs.current >= leftAtStart.current) {
+        if (!timeUpRef.current && activeMs.current >= GAME_MS) {
           timeUpRef.current = true;
           setTimeUp(true);
           if (st.served > 0) showToast('⏳ Dernières bulles !');
@@ -463,11 +465,10 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
 
   const s = stats.current;
   const st = sessionRef.current;
-  const progress = Math.min(1, st.served / SESSION_SIZE);
   const newlyUnlocked = done && ops.some((o, i) => unlockedTables(profile, o).length > unlockedAtStart.current[i]);
   const world = worldMeta(theme);
   // Out of time for today (or so little left that another game would stop at once).
-  const dayOver = done && (timeUp || !canPlayToday(profile));
+  const dayOver = done && !canPlayToday(profile);
 
   return (
     <div className={`game theme-${theme}`}>
@@ -475,11 +476,9 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
         <button className="icon-btn" onClick={() => setPause(true)} aria-label="Pause">
           ⏸
         </button>
-        <div className="game-progress">
-          <div style={{ width: `${progress * 100}%` }} />
-        </div>
+        <TimeBar elapsed={() => activeMs.current} />
         <div className="game-score">
-          <TimeLeft left={() => leftAtStart.current - activeMs.current} />
+          <TimeLeft left={() => GAME_MS - activeMs.current} />
           <span>🪙 {profile.coins}</span>
         </div>
       </div>
@@ -516,7 +515,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
             {dayOver && (
               <div className="day-over">
                 <b>🌙 C'est fini pour aujourd'hui !</b>
-                <span>Tu as joué tes 5 minutes. Reviens demain pour continuer ton chemin.</span>
+                <span>Tu as joué tes {gamesLabel(GAMES_PER_DAY)}. Reviens demain pour continuer ton chemin.</span>
               </div>
             )}
             <div className="summary-stats">
@@ -560,6 +559,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
                 <button className="btn big" onClick={onReplay}>
                   {world.emoji} Rejouer
                 </button>
+                <p className="hint">Encore {gamesLabel(gamesLeft(profile))} aujourd'hui</p>
                 <button className="btn ghost" onClick={onExit}>
                   Retour
                 </button>
@@ -580,7 +580,7 @@ const Mascot = memo(function Mascot({ avatar, mascotRef }: { avatar: AvatarT; ma
   );
 });
 
-/** Countdown shown during the last minute of the day's play time. */
+/** Countdown shown during the last seconds of a game. */
 function TimeLeft({ left }: { left: () => number }) {
   const fn = useRef(left);
   fn.current = left;
@@ -589,9 +589,34 @@ function TimeLeft({ left }: { left: () => number }) {
     const id = window.setInterval(() => setMs(fn.current()), 500);
     return () => window.clearInterval(id);
   }, []);
-  if (ms > 60_000) return null;
+  if (ms > 10_000) return null;
   const sec = Math.max(0, Math.ceil(ms / 1000));
   return <span className={`time-left ${sec === 0 ? 'out' : ''}`}>⏳ {sec > 0 ? `0:${String(sec).padStart(2, '0')}` : 'fini'}</span>;
+}
+
+/** The game's time bar: fills up over the 30 seconds (drawn every frame, no re-render). */
+function TimeBar({ elapsed }: { elapsed: () => number }) {
+  const fill = useRef<HTMLDivElement>(null);
+  const fn = useRef(elapsed);
+  fn.current = elapsed;
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const k = Math.min(1, fn.current() / GAME_MS);
+      if (fill.current) {
+        fill.current.style.width = `${k * 100}%`;
+        fill.current.classList.toggle('late', k > 0.8);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div className="game-progress" aria-label="Temps de la partie">
+      <div ref={fill} className="time-fill" />
+    </div>
+  );
 }
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];

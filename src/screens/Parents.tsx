@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AppData } from '../store';
 import { Avatar } from '../components/Avatar';
-import { DAILY_LIMIT_MS, dayKey, playedToday } from '../daily';
+import { dayKey, GAME_MS, GAMES_PER_DAY, gamesToday, playedToday } from '../daily';
 import { buildExport, logStats } from '../log';
 
 /** For grown-ups: today's play time, and an export of the progress to analyse. */
@@ -63,21 +63,22 @@ export function Parents({ data, onBack }: { data: AppData; onBack: () => void })
       <div className="card">
         <h2>Temps de jeu aujourd'hui</h2>
         <p className="hint left">
-          Chaque enfant a {Math.round(DAILY_LIMIT_MS / 60_000)} minutes de jeu par jour (les pauses ne comptent pas). Ensuite, le jeu propose de revenir demain ; le chemin, la maison
+          Chaque enfant a {GAMES_PER_DAY} parties de {GAME_MS / 1000} secondes par jour (les pauses ne comptent pas). Ensuite, le jeu propose de revenir demain ; le chemin, la maison
           et la boutique restent ouverts.
         </p>
         <div className="today-list">
           {data.profiles.map((p) => {
-            const ms = Math.min(DAILY_LIMIT_MS, playedToday(p));
+            const ms = playedToday(p);
+            const games = Math.min(GAMES_PER_DAY, gamesToday(p));
             return (
               <div key={p.id} className="today-row">
                 <Avatar avatar={p.avatar} size={40} />
                 <b>{p.name}</b>
                 <div className="bar">
-                  <div className="bar-known" style={{ width: `${(ms / DAILY_LIMIT_MS) * 100}%` }} />
+                  <div className="bar-known" style={{ width: `${(games / GAMES_PER_DAY) * 100}%` }} />
                 </div>
                 <small>
-                  {Math.floor(ms / 60_000)}:{String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}
+                  {games}/{GAMES_PER_DAY} · {Math.floor(ms / 60_000)}:{String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}
                 </small>
               </div>
             );

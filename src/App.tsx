@@ -50,7 +50,7 @@ export default function App() {
         bricks: p.bricks + (delta.bricks ?? 0),
         totalCorrect: p.totalCorrect + (delta.correct ?? 0),
         skill: delta.skill ?? p.skill,
-        daily: delta.playedMs ? addPlayed(p.daily, delta.playedMs) : p.daily,
+        daily: delta.playedMs || delta.gameStarted ? addPlayed(p.daily, delta.playedMs ?? 0, !!delta.gameStarted) : p.daily,
       })),
     [update],
   );

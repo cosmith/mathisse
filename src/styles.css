@@ -488,9 +488,11 @@ h2 {
 }
 .game-progress div {
   height: 100%;
-  background: linear-gradient(90deg, #ffd166, #ff7a59);
+  background: linear-gradient(90deg, #8be28b, #ffd166);
   border-radius: 99px;
-  transition: width 0.4s;
+}
+.game-progress div.late {
+  background: linear-gradient(90deg, #ffd166, #ff7a59);
 }
 .game-score {
   display: flex;
@@ -1625,7 +1627,8 @@ h2 {
   white-space: nowrap;
 }
 .today-row small {
-  width: 40px;
+  width: 74px;
+  white-space: nowrap;
   text-align: right;
   font-weight: 600;
 }
