@@ -5,8 +5,8 @@ import type { Profile } from './store';
  * (pauses do not count); it is counted as soon as its first bubble appears, so
  * leaving and starting again does not give extra games.
  */
-export const GAMES_PER_DAY = 5;
-export const GAME_MS = 30_000;
+export const GAMES_PER_DAY = 2;
+export const GAME_MS = 90_000;
 
 export function dayKey(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -40,4 +40,14 @@ export function addPlayed(daily: Profile['daily'], ms: number, game: boolean): P
 
 export function gamesLabel(n: number) {
   return n === 1 ? '1 partie' : `${n} parties`;
+}
+
+/** A game's length in words, e.g. "1 minute 30" or "30 secondes". */
+export function durationLabel(ms: number) {
+  const total = Math.round(ms / 1000);
+  const min = Math.floor(total / 60);
+  const sec = total % 60;
+  if (min === 0) return `${sec} secondes`;
+  const m = min === 1 ? '1 minute' : `${min} minutes`;
+  return sec ? `${m} ${sec}` : m;
 }

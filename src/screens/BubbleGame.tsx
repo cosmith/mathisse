@@ -594,7 +594,7 @@ function TimeLeft({ left }: { left: () => number }) {
   return <span className={`time-left ${sec === 0 ? 'out' : ''}`}>⏳ {sec > 0 ? `0:${String(sec).padStart(2, '0')}` : 'fini'}</span>;
 }
 
-/** The game's time bar: fills up over the 30 seconds (drawn every frame, no re-render). */
+/** The game's time bar: fills up over GAME_MS of active play (drawn every frame, no re-render). */
 function TimeBar({ elapsed }: { elapsed: () => number }) {
   const fill = useRef<HTMLDivElement>(null);
   const fn = useRef(elapsed);

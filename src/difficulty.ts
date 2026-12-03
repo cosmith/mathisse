@@ -58,7 +58,8 @@ export const SKILL_STEP = {
 
 /** Game constants, also written into the progress export. */
 export const GAME = {
-  sessionSize: 20,
+  /** Most bubbles in one game: high enough that the clock (GAME_MS) is what ends it. */
+  sessionSize: 60,
   extraForRelearn: 6,
   /** Pause before the next bubble, so the game never feels like a stream. */
   spawnGapMs: 2200,
