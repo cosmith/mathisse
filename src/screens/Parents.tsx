@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AppData } from '../store';
 import { Avatar } from '../components/Avatar';
-import { dayKey, GAME_MS, GAMES_PER_DAY, gamesToday, playedToday } from '../daily';
+import { dayKey, durationLabel, GAME_MS, GAMES_PER_DAY, gamesToday, playedToday } from '../daily';
 import { buildExport, logStats } from '../log';
 
 /** For grown-ups: today's play time, and an export of the progress to analyse. */
@@ -63,7 +63,7 @@ export function Parents({ data, onBack }: { data: AppData; onBack: () => void })
       <div className="card">
         <h2>Temps de jeu aujourd'hui</h2>
         <p className="hint left">
-          Chaque enfant a {GAMES_PER_DAY} parties de {GAME_MS / 1000} secondes par jour (les pauses ne comptent pas). Ensuite, le jeu propose de revenir demain ; le chemin, la maison
+          Chaque enfant a {GAMES_PER_DAY} parties de {durationLabel(GAME_MS)} par jour (les pauses ne comptent pas). Ensuite, le jeu propose de revenir demain ; le chemin, la maison
           et la boutique restent ouverts.
         </p>
         <div className="today-list">
