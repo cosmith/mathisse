@@ -66,7 +66,8 @@ jobs:
             settings.pluginManagement.repositories { mirror(delegate) }
             settings.dependencyResolutionManagement.repositories { mirror(delegate) }
           }
-          allprojects { buildscript.repositories { mirror(delegate) }; repositories { mirror(delegate) } }
+          // Projects that declare no repositories of their own use the settings ones.
+          allprojects { project -> project.afterEvaluate { if (!project.repositories.isEmpty()) { mirror(project.repositories) } } }
           GRADLE
 
       # The app's own Android code (reading the old app's data, sharing files).
