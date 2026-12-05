@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AppData } from '../store';
 import { Avatar } from '../components/Avatar';
 import { dayKey, durationLabel, GAME_MS, GAMES_PER_DAY, gamesToday, playedToday } from '../daily';
@@ -130,52 +130,57 @@ export function Parents({ data, onBack }: { data: AppData; onBack: () => void })
 function Transfer({ canShare }: { canShare: boolean }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [paste, setPaste] = useState<string | null>(null);
+  // Prepared ahead (compression is async), so that share / download / copy run straight
+  // from the tap: browsers refuse them a moment later.
+  const [file, setFile] = useState<{ text: string; url: string } | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const name = backupFileName();
 
-  const save = async () => {
-    const text = makeBackup();
-    const name = backupFileName();
+  useEffect(() => {
+    let url = '';
+    let live = true;
+    void makeBackup(true).then((text) => {
+      if (!live) return;
+      url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      setFile({ text, url });
+    });
+    void makeBackup(false).then((c) => live && setCode(c));
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, []);
+
+  const shareFile = async () => {
+    if (!file) return;
     try {
-      if (isNative) {
-        await shareNative(text, name, 'Sauvegarde Mathisse');
-        return;
-      }
-      const file = new File([text], name, { type: 'application/json' });
-      if (canShare) {
-        await navigator.share({ files: [file], title: 'Sauvegarde Mathisse' });
-        return;
-      }
-      const url = URL.createObjectURL(file);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-      setMsg({ ok: true, text: `Fichier « ${name} » téléchargé.` });
+      if (isNative) await shareNative(file.text, name, 'Sauvegarde Mathisse');
+      else await navigator.share({ files: [new File([file.text], name, { type: 'text/plain' })], title: 'Sauvegarde Mathisse' });
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setMsg({ ok: false, text: "La sauvegarde n'a pas marché, essaie « Copier »." });
+      if ((e as Error).name !== 'AbortError') setMsg({ ok: false, text: "Le partage n'a pas marché, essaie « Copier le code »." });
     }
   };
 
   const copy = async () => {
+    if (!code) return;
     try {
-      await navigator.clipboard.writeText(makeBackup());
-      setMsg({ ok: true, text: 'Sauvegarde copiée. Colle-la dans « Coller une sauvegarde » sur l’autre appareil.' });
+      await navigator.clipboard.writeText(code);
+      setMsg({ ok: true, text: `Code copié (${code.length} caractères). Sur l'autre appareil : « Coller un code ».` });
     } catch {
-      setMsg({ ok: false, text: 'Impossible de copier ici.' });
+      setPaste(code);
+      setMsg({ ok: false, text: 'Copie automatique impossible : sélectionne le code ci-dessous et copie-le.' });
     }
   };
 
-  const restore = (text: string) => {
-    const b = parseBackup(text);
+  const restore = async (text: string) => {
+    const b = await parseBackup(text);
     if (!b) {
-      setMsg({ ok: false, text: "Ce n'est pas une sauvegarde Mathisse." });
+      setMsg({ ok: false, text: "Ce n'est pas une sauvegarde Mathisse (ou le code est incomplet)." });
       return;
     }
     const who = b.names.length ? b.names.join(', ') : 'aucun joueur';
-    if (!window.confirm(`Remplacer tout ce qui est sur cet appareil par la sauvegarde (${who}) ?`)) return;
-    restoreBackup(b.keys);
+    if (!window.confirm(`Remplacer les joueurs de cet appareil par ceux de la sauvegarde (${who}) ?`)) return;
+    restoreBackup(b);
     window.location.reload();
   };
 
@@ -185,43 +190,64 @@ function Transfer({ canShare }: { canShare: boolean }) {
     if (f) void f.text().then(restore);
   };
 
+  const pasteFromClipboard = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t.trim()) {
+        setPaste(t);
+        await restore(t);
+        return;
+      }
+    } catch {
+      /* not allowed here: paste by hand */
+    }
+    setPaste('');
+  };
+
   return (
     <div className="card">
       <h2>Changer d'appareil</h2>
       <p className="hint left">
-        Pour passer du site à l'application Android (ou l'inverse) : « Sauvegarder » ici, puis « Restaurer » sur l'autre appareil. Tout suit : joueurs, progression, pièces,
-        maison.
-        {!isNative && (
-          <>
-            {' '}
-            L'application Android :{' '}
-            <a href="https://github.com/cosmith/mathisse/releases/latest/download/mathisse.apk">télécharger mathisse.apk</a>.
-          </>
-        )}
+        Pour passer du site à l'application Android (ou l'inverse). Le plus simple : « Copier le code » ici, puis « Coller un code » sur l'autre appareil. Tout suit : joueurs,
+        progression, pièces, maison.
       </p>
       <div className="export-btns">
-        <button className="btn" onClick={save}>
-          💾 Sauvegarder
+        <button className="btn" onClick={copy} disabled={!code}>
+          📋 Copier le code
         </button>
-        <label className="btn ghost">
-          📂 Restaurer
-          <input type="file" accept="application/json,.json,text/plain" hidden onChange={pickFile} />
-        </label>
-        <button className="btn ghost" onClick={copy}>
-          📋 Copier
-        </button>
-        <button className="btn ghost" onClick={() => setPaste(paste === null ? '' : null)}>
-          📥 Coller une sauvegarde
+        <button className="btn ghost" onClick={pasteFromClipboard}>
+          📥 Coller un code
         </button>
       </div>
       {paste !== null && (
         <div className="paste-box">
-          <textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Colle la sauvegarde ici" rows={4} />
-          <button className="btn" disabled={!paste.trim()} onClick={() => restore(paste)}>
+          <textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Colle le code ici" rows={4} />
+          <button className="btn" disabled={!paste.trim()} onClick={() => void restore(paste)}>
             Restaurer
           </button>
         </div>
       )}
+      <p className="hint left">Ou avec un fichier (il contient aussi le détail des parties) :</p>
+      <div className="export-btns">
+        {isNative || canShare ? (
+          <button className="btn ghost" onClick={shareFile} disabled={!file}>
+            💾 Sauvegarder
+          </button>
+        ) : (
+          <a
+            className={`btn ghost ${file ? '' : 'disabled'}`}
+            href={file?.url}
+            download={name}
+            onClick={() => setMsg({ ok: true, text: `Fichier « ${name} » enregistré dans les téléchargements.` })}
+          >
+            💾 Sauvegarder
+          </a>
+        )}
+        <label className="btn ghost">
+          📂 Restaurer
+          <input type="file" accept=".txt,.json,text/plain,application/json" hidden onChange={pickFile} />
+        </label>
+      </div>
       {msg && <p className={`export-msg ${msg.ok ? '' : 'bad'}`}>{msg.text}</p>}
     </div>
   );

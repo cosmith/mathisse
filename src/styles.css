@@ -1957,3 +1957,12 @@ h2 {
   align-items: center;
   justify-content: center;
 }
+a.btn {
+  display: inline-block;
+  text-decoration: none;
+}
+.btn.disabled,
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
