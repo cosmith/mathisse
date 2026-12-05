@@ -29,7 +29,8 @@ import java.util.Set;
  *   localStorage, in this app's data folder: the new app installs over the old one with the same
  *   package name and key. A hidden WebView with the same origin reads it back and hands every
  *   "mathisse:" key to Godot, as JSON, with the "legacy_storage" signal ("null" when nothing).
- * - shareText(): share a file (save code, progress export) with the Android share sheet.
+ * - shareText(): share a file (save code, progress export) with the Android share sheet, through
+ *   the FileProvider that Godot already declares (authority <package>.fileprovider, files dir).
  */
 public class MathisseBridge extends GodotPlugin {
     private static final String TAG = "MathisseBridge";
@@ -99,14 +100,14 @@ public class MathisseBridge extends GodotPlugin {
         Activity activity = getActivity();
         if (activity == null) return false;
         try {
-            File dir = new File(activity.getCacheDir(), "share");
+            File dir = new File(activity.getFilesDir(), "share");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             File f = new File(dir, fileName);
             try (FileOutputStream out = new FileOutputStream(f)) {
                 out.write(text.getBytes(StandardCharsets.UTF_8));
             }
-            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".mathisse.files", f);
+            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", f);
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType(fileName.endsWith(".json") ? "application/json" : "text/plain");
             send.putExtra(Intent.EXTRA_STREAM, uri);
