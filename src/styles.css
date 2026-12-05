@@ -1663,6 +1663,23 @@ h2 {
   color: #2a9d5c;
   font-weight: 600;
 }
+.export-msg.bad {
+  color: #d64545;
+}
+.paste-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.paste-box textarea {
+  font: inherit;
+  font-size: 0.85rem;
+  border-radius: 12px;
+  border: 2px solid #dfe3f0;
+  padding: 8px;
+  resize: vertical;
+}
 
 /* Stars → coins notice */
 .bonus {

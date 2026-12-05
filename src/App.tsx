@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { setBackHandler } from './native';
 import type { Op } from './facts';
 import { loadData, newProfile, saveData, type AppData, type Profile } from './store';
 import { setMuted } from './sound';
@@ -35,6 +36,29 @@ export default function App() {
   useEffect(() => setMuted(data.muted), [data.muted]);
 
   const profile = data.profiles.find((p) => p.id === currentId) ?? null;
+
+  // Android back gesture: one screen back, never out of the app, and nothing at all during a
+  // game (children swipe by accident; the game has its own button to stop).
+  useEffect(() => {
+    setBackHandler(() => {
+      switch (screen.name) {
+        case 'game':
+        case 'profiles':
+          return;
+        case 'home':
+          if (choosing) setChoosing(false);
+          else setScreen({ name: 'profiles' });
+          return;
+        case 'path':
+        case 'shop':
+        case 'house':
+          setScreen(profile ? { name: 'home' } : { name: 'profiles' });
+          return;
+        default:
+          setScreen({ name: 'profiles' });
+      }
+    });
+  }, [screen, choosing, profile]);
 
   const update = useCallback(
     (fn: (p: Profile) => Profile) => {
