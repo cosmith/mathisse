@@ -112,11 +112,14 @@ jobs:
             sleep 30
           done
           ls -la build/mathisse.apk
+          unzip -lv build/mathisse.apk | sort -k1 -n -r | head -15
 
       - name: Keep the unpublished APK on the apk-build branch
         if: steps.key.outputs.publish != 'true'
         run: |
           mkdir /tmp/apkb && cp native/build/mathisse.apk /tmp/apkb/
+          # GitHub refuses files over 100 MB: split if needed (cat mathisse.apk.part-* > mathisse.apk).
+          cd /tmp/apkb && if [ "$(stat -c%s mathisse.apk)" -gt 95000000 ]; then split -b 45m mathisse.apk mathisse.apk.part- && rm mathisse.apk; fi && cd -
           cd /tmp/apkb && git init -q -b apk-build && git add . \
             && git -c user.name=ci -c user.email=ci@localhost commit -qm "APK ${GITHUB_SHA::7}" \
             && git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk-build
