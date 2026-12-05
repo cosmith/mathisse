@@ -56,11 +56,24 @@ jobs:
           mkdir -p "$dir" && cp ~/godot/android-templates/* "$dir"/
           godot --version
 
+      # Maven Central often answers 429 to GitHub runners: also look in Google's mirror of it.
+      - name: Gradle mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def mirror = { repos -> repos.maven { url "https://maven-central.storage-download.googleapis.com/maven2/" } }
+          beforeSettings { settings ->
+            settings.pluginManagement.repositories { mirror(delegate) }
+            settings.dependencyResolutionManagement.repositories { mirror(delegate) }
+          }
+          allprojects { buildscript.repositories { mirror(delegate) }; repositories { mirror(delegate) } }
+          GRADLE
+
       # The app's own Android code (reading the old app's data, sharing files).
       - name: Build the Android plugin
         working-directory: native/android_plugin
         run: |
-          gradle --no-daemon assembleRelease
+          for i in 1 2 3; do gradle --no-daemon assembleRelease && break; sleep 30; done
           cp build/outputs/aar/*-release.aar ../addons/mathisse_bridge/bin/mathisse-bridge.aar
 
       # Every APK must be signed with the same key, or it cannot be installed over the
@@ -93,7 +106,10 @@ jobs:
           sed -i "s/^version\/code=.*/version\/code=$((1000 + GITHUB_RUN_NUMBER))/; s/^version\/name=.*/version\/name=\"2.${GITHUB_RUN_NUMBER}\"/" export_presets.cfg
           mkdir -p build
           godot --headless --import || true
-          godot --headless --install-android-build-template --export-release Android build/mathisse.apk
+          for i in 1 2 3; do
+            godot --headless --install-android-build-template --export-release Android build/mathisse.apk && [ -f build/mathisse.apk ] && break
+            sleep 30
+          done
           ls -la build/mathisse.apk
 
       - name: Keep the unpublished APK on the apk-build branch
