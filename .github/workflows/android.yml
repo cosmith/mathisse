@@ -28,7 +28,7 @@ jobs:
 
       - name: Cache Godot
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/godot
           key: godot-${{ env.GODOT_VERSION }}
@@ -43,6 +43,12 @@ jobs:
           unzip -q templates.tpz && rm templates.tpz
           # Only the Android templates are needed.
           mkdir android-templates && mv templates/android_* templates/version.txt android-templates/ && rm -rf templates
+      - name: Save Godot in the cache
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
       - name: Install Godot
         run: |
           sudo ln -sf ~/godot/godot /usr/local/bin/godot
