@@ -1,0 +1,22 @@
+// Android side of the app: a small Godot plugin (v2) packed as an AAR.
+// Built by .github/workflows/android.yml, then picked up by addons/mathisse_bridge at export.
+plugins {
+    id 'com.android.library' version '8.7.3'
+}
+
+android {
+    namespace = "com.cosmith.mathisse.bridge"
+    compileSdk = 35
+    defaultConfig {
+        minSdk = 24
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    compileOnly "org.godotengine:godot:4.7.2.stable"
+    compileOnly "androidx.core:core:1.13.1"
+}

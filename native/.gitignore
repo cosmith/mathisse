@@ -1,0 +1,5 @@
+.godot/
+build/
+android/
+android_plugin/build/
+android_plugin/.gradle/

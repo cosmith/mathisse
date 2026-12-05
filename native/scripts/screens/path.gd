@@ -1,0 +1,432 @@
+extends Screen
+## "Mon chemin": the tables as stops on a trail that climbs through the five worlds, from
+## the beach (first tables) to outer space (last tables). Drag to look up and down, touch a
+## stop to see its calculations.
+
+const STEP := 2.4
+const BG_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform float top_y = 30.0;
+varying float wy;
+void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
+vec3 band(float y) {
+	// Beach, meadow, volcano, snow, space (bottom to top), every 2 stops.
+	vec3 c0 = vec3(0.37, 0.80, 0.95);
+	vec3 c1 = vec3(0.70, 0.92, 0.62);
+	vec3 c2 = vec3(1.0, 0.62, 0.38);
+	vec3 c3 = vec3(0.82, 0.90, 1.0);
+	vec3 c4 = vec3(0.14, 0.07, 0.38);
+	vec3 c5 = vec3(0.02, 0.01, 0.08);
+	float s = 4.8;
+	vec3 c = mix(c0, c1, smoothstep(s * 0.7, s * 1.1, y));
+	c = mix(c, c2, smoothstep(s * 1.8, s * 2.2, y));
+	c = mix(c, c3, smoothstep(s * 2.8, s * 3.2, y));
+	c = mix(c, c4, smoothstep(s * 3.8, s * 4.3, y));
+	c = mix(c, c5, smoothstep(s * 4.6, s * 5.6, y));
+	return c;
+}
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec3 c = band(wy);
+	vec2 g = floor(UV * vec2(90.0, 400.0));
+	float st = step(0.985, h(g)) * smoothstep(4.8 * 3.9, 4.8 * 4.6, wy);
+	c += vec3(st);
+	ALBEDO = c;
+}
+"""
+
+var _op := "mul"
+var _cam: Camera3D
+var _world: Node3D
+var _stops: Array = [] # {i, n, unlocked, known, mastered, counts, pos}
+var _scroll := 0.0
+var _scroll_v := 0.0
+var _max_y := 0.0
+var _moved := 0.0
+var _sheet: Control
+var _avatar: Avatar3D
+var _seg_btns := {}
+var _total: Label
+
+
+func make_stage() -> Node3D:
+	var root := Node3D.new()
+	root.add_child(Env.make("path"))
+	(root.get_node("Env").get_child(0) as WorldEnvironment).environment.fog_enabled = false
+	_cam = Gfx.camera(root, 50, Vector3(0, 2.0, 9.5), Vector3(0, 2.0, 0))
+	_world = Node3D.new()
+	root.add_child(_world)
+	var ops := Store.enabled_ops(Store.current())
+	_op = ops[0] if ops.size() else "mul"
+	_build_world()
+	return root
+
+
+func _node_pos(i: int) -> Vector3:
+	return Vector3(1.55 * sin(i * 1.25 + 0.4), 1.0 + i * STEP, 0)
+
+
+func _build_world() -> void:
+	for c in _world.get_children():
+		c.queue_free()
+	_stops.clear()
+	var p := Store.current()
+	var unlocked := Progress.unlocked_tables(p, _op)
+	var n := Facts.TABLE_ORDER.size()
+	_max_y = _node_pos(n - 1).y + 2.5
+	# Background.
+	var bg := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(60, _max_y + 40)
+	bg.mesh = q
+	bg.material_override = Shaders.material(BG_SHADER)
+	bg.position = Vector3(0, _max_y / 2, -14)
+	_world.add_child(bg)
+	_decor()
+	# The trail.
+	var pts: Array = [Vector3(0, -1.0, 0.0)]
+	for i in n:
+		pts.append(_node_pos(i) + Vector3(0, 0, -0.05))
+	pts.append(Vector3(0, _node_pos(n - 1).y + 2.0, 0))
+	var all_done := true
+	for i in n:
+		var st := Progress.table_stats(p, _op, Facts.TABLE_ORDER[i])
+		if st.mastered < 10:
+			all_done = false
+	var lit_to := pts.size() - 1 if all_done else unlocked.size()
+	Gfx.tube(_world, pts, 0.2, Gfx.mat("#f1ddb0", 0.8, 0.0, 0.2), 10, 8).scale = Vector3(1, 1, 0.35)
+	if lit_to >= 1:
+		var lit := Gfx.tube(_world, pts.slice(0, lit_to + 1), 0.12, Gfx.glow("#ffd23f", 1.2), 8, 8)
+		lit.position.z = 0.08
+	# Stops.
+	var current := -1 if all_done else unlocked.size() - 1
+	for i in n:
+		var tn: int = Facts.TABLE_ORDER[i]
+		var st := Progress.table_stats(p, _op, tn)
+		var s := {"i": i, "n": tn, "unlocked": unlocked.has(tn), "known": st.known, "mastered": st.mastered, "counts": st.counts, "pos": _node_pos(i)}
+		_stops.append(s)
+		_make_stop(s, i == current)
+	# Treasure at the top.
+	var top := _node_pos(n - 1) + Vector3(-_node_pos(n - 1).x, 2.0, 0)
+	_trophy(top, all_done)
+	# The player at the current stop.
+	_avatar = Avatar3D.new(p.avatar)
+	var cpos: Vector3 = _stops[maxi(current, 0)].pos if current >= 0 else top
+	_avatar.position = cpos + Vector3(1.0 if cpos.x < 0 else -1.0, -0.55, 0.6)
+	_avatar.scale = Vector3.ONE * 0.8
+	_world.add_child(_avatar)
+	var tag := Gfx.text3d(_world, "Tu es ici", 64, Color.WHITE, Color("#ff5d8f"), _avatar.position + Vector3(0, 1.35, 0))
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_scroll = clampf(cpos.y - 0.5, 0.0, _max_y)
+
+
+func _make_stop(s: Dictionary, is_current: bool) -> void:
+	var n := Gfx.node(_world, s.pos)
+	var done: bool = s.mastered == 10
+	var col := Color("#b8c0cc")
+	if s.unlocked:
+		col = UI.GREEN if done else (UI.ORANGE if is_current else UI.BLUE)
+	# Base and medallion.
+	Gfx.cyl(n, 0.68, 0.72, 0.2, Gfx.mat(col.darkened(0.3), 0.5), Vector3(0, 0, -0.08), Vector3(90, 0, 0), 40)
+	Gfx.cyl(n, 0.6, 0.6, 0.22, Gfx.mat(col, 0.35, 0.0, 0.3), Vector3(0, 0, 0), Vector3(90, 0, 0), 40)
+	# Progress ring: known (blue) and mastered (green) around the medallion.
+	if s.unlocked:
+		_arc(n, 0.78, float(s.known) / 10.0, Color("#6ec6ff"), 0.07)
+		_arc(n, 0.78, float(s.mastered) / 10.0, Color("#41d17a"), 0.075)
+		var label := Gfx.text3d(n, Facts.table_label(_op, s.n), 150, Color.WHITE, col.darkened(0.45), Vector3(0, 0, 0.13))
+		label.pixel_size = 0.0035
+		var stars := [s.known >= 4, s.known >= 8, s.mastered == 10]
+		for k in 3:
+			var star := Gfx.slab(n, Gfx.star_pts(0.16), 0.06, Gfx.glow("#ffd23f", 1.5) if stars[k] else Gfx.mat(Color(1, 1, 1, 0.45), 0.6), Vector3((k - 1) * 0.36, 0.82 + (0.08 if k == 1 else 0.0), 0.05))
+			star.name = "Star%d" % k
+	else:
+		_lock(n)
+	if is_current:
+		var glow := Shaders.puff(n, 2.6, Color(1.0, 0.75, 0.3, 0.45), Vector3(0, 0, -0.2), true, 2.0)
+		var tw := glow.create_tween().set_loops()
+		tw.tween_property(glow, "scale", Vector3.ONE * 3.0, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(glow, "scale", Vector3.ONE * 2.4, 0.8).set_trans(Tween.TRANS_SINE)
+
+
+func _arc(parent: Node3D, r: float, k: float, col: Color, w: float) -> void:
+	if k <= 0.001:
+		return
+	var pts := []
+	var steps := maxi(3, int(40 * k))
+	for i in steps + 1:
+		var a := PI / 2 - TAU * k * i / steps
+		pts.append(Vector3(cos(a) * r, sin(a) * r, 0.06))
+	Gfx.tube(parent, pts, w, Gfx.glow(col, 0.6), 8, 2)
+
+
+func _lock(n: Node3D) -> void:
+	var gold := Gfx.mat("#ffc233", 0.3, 0.8)
+	Gfx.rbox(n, Vector3(0.48, 0.38, 0.16), gold, Vector3(0, -0.08, 0.16), Vector3.ZERO, 0.4)
+	var pts := []
+	for i in 13:
+		var a := PI * i / 12.0
+		pts.append(Vector3(cos(a) * 0.16, 0.1 + sin(a) * 0.2, 0.16))
+	Gfx.tube(n, pts, 0.045, Gfx.mat("#c0c8d4", 0.3, 0.9), 8, 2)
+	Gfx.sphere(n, 0.05, Gfx.mat("#7a4a00", 0.5), Vector3(0, -0.06, 0.25))
+
+
+func _trophy(pos: Vector3, won: bool) -> void:
+	var n := Gfx.node(_world, pos)
+	var gold := Gfx.mat("#ffc233", 0.2, 1.0) if won else Gfx.mat("#ffd96b", 0.35, 0.6)
+	Gfx.cyl(n, 0.32, 0.38, 0.18, Gfx.mat("#8a5a3b", 0.6), Vector3(0, -0.5, 0))
+	Gfx.cyl(n, 0.07, 0.1, 0.35, gold, Vector3(0, -0.25, 0))
+	Gfx.cyl(n, 0.42, 0.16, 0.55, gold, Vector3(0, 0.2, 0), Vector3.ZERO, 32)
+	for s in [-1, 1]:
+		Gfx.torus(n, 0.1, 0.15, gold, Vector3(0.45 * s, 0.25, 0), Vector3(90, 0, 0))
+	Shaders.puff(n, 3.0, Color(1.0, 0.85, 0.3, 0.5 if won else 0.25), Vector3(0, 0, -0.3), true, 2.0)
+	var t := Gfx.text3d(n, "Toutes les tables !" if won else "Le trésor", 72, Color.WHITE, Color("#d48806"), Vector3(0, 0.85, 0.1))
+	t.pixel_size = 0.004
+
+
+func _decor() -> void:
+	var r := Scenery.rng(3)
+	var band := STEP * 2.0
+	# Beach: water and sand, palm trees.
+	var water := Gfx.box(_world, Vector3(40, 0.2, 10), Shaders.material(Shaders.WATER, {"deep": Color("#1386c9"), "shallow": Color("#5fd0f2")}), Vector3(0, -1.2, -6))
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Gfx.box(_world, Vector3(40, 0.6, 3), Gfx.mat("#f3dca4", 0.9), Vector3(0, -1.1, -1.5))
+	for x in [-4.2, 4.4]:
+		_palm(Vector3(x, -0.8, -2.5), r)
+	# Meadow, volcano, snow and space bands: things on both sides of the trail.
+	for i in 10:
+		var y := r.randf_range(band * 0.9, band * 1.9)
+		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
+		if i < 5:
+			Scenery.tree(_world, Vector3(x, y, -3.5), r.randf_range(1.2, 1.8), i)
+		else:
+			Scenery.flower(_world, Vector3(x * 0.7, y, -1.5), Color.from_hsv(r.randf(), 0.6, 1.0), 2.0)
+	for i in 6:
+		var y := r.randf_range(band * 2.0, band * 2.9)
+		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
+		Gfx.cyl(_world, 0.3, 1.2, 1.4, Gfx.mat("#6b3a30", 0.9), Vector3(x, y, -4), Vector3.ZERO, 12)
+		Gfx.cyl(_world, 0.28, 0.28, 0.06, Gfx.glow("#ff6a1a", 3.0), Vector3(x, y + 0.72, -4), Vector3.ZERO, 12)
+	for i in 8:
+		var y := r.randf_range(band * 3.0, band * 3.9)
+		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
+		Scenery.pine(_world, Vector3(x, y - 0.6, -3.5), r.randf_range(1.2, 1.9), Color("#2f7a6a"), true)
+	var planet := Gfx.sphere(_world, 1.6, Gfx.mat("#ff9a6b", 0.7), Vector3(-4.5, band * 4.6, -6), Vector3.ONE, Vector3.ZERO, 32)
+	Gfx.torus(_world, 2.0, 2.8, Gfx.mat(Color(1.0, 0.85, 0.7, 0.8), 0.6), planet.position, Vector3(70, 0, 15), Vector3(1, 0.05, 1))
+	Gfx.sphere(_world, 0.7, Gfx.mat("#cfd8ff", 0.8), Vector3(4.6, band * 4.3, -5), Vector3.ONE, Vector3.ZERO, 24)
+	for i in 6:
+		Scenery.cloud(_world, Vector3(r.randf_range(-6, 6), r.randf_range(band * 0.6, band * 3.6), -7), r.randf_range(0.8, 1.4), i)
+
+
+func _palm(pos: Vector3, r: RandomNumberGenerator) -> void:
+	var n := Gfx.node(_world, pos)
+	Gfx.tube(n, [Vector3.ZERO, Vector3(0.2, 1.0, 0), Vector3(0.5, 2.0, 0)], [0.14, 0.11, 0.08], Gfx.mat("#a8753d", 0.9), 8, 4)
+	for k in 6:
+		var a := TAU * k / 6.0
+		var leaf := Gfx.smooth_pts([Vector2(0, 0), Vector2(0.6, 0.15), Vector2(1.3, -0.2), Vector2(0.6, -0.05)], 4)
+		Gfx.slab(n, leaf, 0.03, Gfx.mat("#3fb35b", 0.7), Vector3(0.5, 2.0, 0), Vector3(0, rad_to_deg(a), -20))
+
+
+func build() -> void:
+	var p := profile()
+	var v := page(20, 10)
+	var tot := Progress.op_stats(p, _op)
+	var pill := PanelContainer.new()
+	pill.add_theme_stylebox_override("panel", UI.pill_style())
+	var ph := UI.hbox(6)
+	var g := Glyph.new()
+	g.kind = "star"
+	g.custom_minimum_size = Vector2(36, 36)
+	ph.add_child(g)
+	_total = UI.label("%d/%d" % [tot.mastered, tot.total], 28, UI.INK, 700)
+	ph.add_child(_total)
+	pill.add_child(ph)
+	v.add_child(top_bar("Retour", pill))
+	var title := UI.label("Mon chemin", 48, Color.WHITE, 700, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	var ops := Store.enabled_ops(p)
+	if ops.size() > 1:
+		var seg := UI.hbox(8)
+		seg.alignment = BoxContainer.ALIGNMENT_CENTER
+		for o in ops:
+			var b := CandyButton.make("%s %s" % [Facts.OP_INFO[o].symbol, Facts.OP_INFO[o].label], UI.PURPLE if o == _op else Color(1, 1, 1, 0.95), "", 26)
+			if o != _op:
+				b.text_color = UI.INK
+			b.padding = Vector2(18, 8)
+			b.pressed.connect(func(): _set_op(o))
+			seg.add_child(b)
+			_seg_btns[o] = b
+		v.add_child(seg)
+	var touch := Control.new()
+	touch.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	touch.mouse_filter = Control.MOUSE_FILTER_STOP
+	touch.gui_input.connect(_on_input)
+	v.add_child(touch)
+
+
+func _set_op(o: String) -> void:
+	_op = o
+	for k in _seg_btns:
+		_seg_btns[k].set_color(UI.PURPLE if k == o else Color(1, 1, 1, 0.95))
+		_seg_btns[k]._label.label_settings.font_color = Color.WHITE if k == o else UI.INK
+	var tot := Progress.op_stats(profile(), o)
+	_total.text = "%d/%d" % [tot.mastered, tot.total]
+	_build_world()
+
+
+func _on_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		var k := 0.018
+		_scroll_v = e.relative.y * k
+		_scroll = clampf(_scroll + e.relative.y * k, 0.0, _max_y)
+		_moved += e.relative.length()
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			_moved = 0.0
+			_scroll_v = 0.0
+		elif _moved < 12.0:
+			_tap(get_viewport().get_mouse_position())
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_scroll = clampf(_scroll + (0.6 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -0.6), 0.0, _max_y)
+
+
+func _tap(pos: Vector2) -> void:
+	var from := _cam.project_ray_origin(pos)
+	var dir := _cam.project_ray_normal(pos)
+	var t := -from.z / dir.z if absf(dir.z) > 0.001 else 0.0
+	var hit := from + dir * t
+	for s in _stops:
+		if hit.distance_to(s.pos) < 0.85:
+			Sfx.tap()
+			_open(s)
+			return
+
+
+func _process(delta: float) -> void:
+	if _cam == null:
+		return
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_scroll = clampf(_scroll + _scroll_v, 0.0, _max_y)
+		_scroll_v = lerpf(_scroll_v, 0.0, 0.08)
+	var y := _scroll
+	_cam.position = _cam.position.lerp(Vector3(0, y + 2.0, 9.5), minf(1.0, delta * 10.0))
+	_cam.rotation = Vector3(deg_to_rad(-4), 0, 0)
+
+
+# ------------------------------------------------------------------ details sheet
+
+func _open(s: Dictionary) -> void:
+	if is_instance_valid(_sheet):
+		_sheet.queue_free()
+	var p := profile()
+	var c := UI.card(false, 40)
+	c.custom_minimum_size.x = 640
+	var v := UI.vbox(14)
+	var label := Facts.table_label(_op, s.n)
+	if not s.unlocked:
+		v.add_child(UI.center(_glyph("lock", 90)))
+		var t := UI.label("Table %s" % label, 44, UI.INK, 700)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(t)
+		var prev: Dictionary = _stops[s.i - 1] if s.i > 0 else {}
+		if not prev.is_empty() and prev.unlocked:
+			var need := maxi(0, 8 - int(prev.known))
+			v.add_child(UI.para("Elle s'ouvre quand tu connais bien 8 calculs de la table %s." % Facts.table_label(_op, prev.n), 26, UI.INK))
+			v.add_child(UI.bar(minf(prev.known, 8) / 8.0, 0, 20, Color(UI.INK, 0.08)))
+			var h := UI.label("%d / 8 — encore %d !" % [mini(prev.known, 8), need], 26, Color(UI.INK, 0.6), 700)
+			h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(h)
+		else:
+			v.add_child(UI.para("Avance sur le chemin pour l'atteindre.", 26, UI.INK))
+	else:
+		var head := UI.hbox(16)
+		var badge := CandyButton.make(label, UI.GREEN if s.mastered == 10 else UI.BLUE, "", 40)
+		badge.disabled = false
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(badge)
+		var hv := UI.vbox(4)
+		hv.add_child(UI.label("Table %s" % label, 40, UI.INK, 700))
+		var sr := UI.hbox(4)
+		for on in [s.known >= 4, s.known >= 8, s.mastered == 10]:
+			var gs := Glyph.new()
+			gs.kind = "star"
+			gs.on = on
+			gs.custom_minimum_size = Vector2(44, 44)
+			sr.add_child(gs)
+		hv.add_child(sr)
+		head.add_child(hv)
+		v.add_child(head)
+		v.add_child(UI.para("%d calcul%s connu%s sur 10, dont %d maîtrisé%s." % [s.known, "s" if s.known > 1 else "", "s" if s.known > 1 else "", s.mastered, "s" if s.mastered > 1 else ""], 24, UI.INK))
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		for f in Facts.of_table(_op, s.n):
+			var l := Fsrs.level(p.cards.get(f.id))
+			var pc := PanelContainer.new()
+			var sb := StyleBoxFlat.new()
+			var lc: Color = Fsrs.LEVEL_INFO[l].color
+			sb.bg_color = lc.lerp(Color.WHITE, 0.65)
+			sb.border_color = lc
+			sb.set_border_width_all(3)
+			sb.set_corner_radius_all(20)
+			sb.content_margin_left = 16
+			sb.content_margin_right = 16
+			sb.content_margin_top = 6
+			sb.content_margin_bottom = 6
+			pc.add_theme_stylebox_override("panel", sb)
+			pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var row := UI.hbox(8)
+			row.add_child(UI.label("%s =" % f.text, 28, UI.INK, 600))
+			row.add_child(UI.label(str(f.answer) if l > 0 else "?", 30, UI.INK, 700))
+			row.add_child(UI.spacer())
+			for k in [1, 2, 3]:
+				var dot := Panel.new()
+				dot.custom_minimum_size = Vector2(12, 12)
+				dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				var ds := StyleBoxFlat.new()
+				ds.set_corner_radius_all(6)
+				ds.bg_color = lc.darkened(0.2) if k <= l else Color(UI.INK, 0.12)
+				dot.add_theme_stylebox_override("panel", ds)
+				row.add_child(dot)
+			pc.add_child(row)
+			grid.add_child(pc)
+		v.add_child(grid)
+		var legend := HFlowContainer.new()
+		legend.add_theme_constant_override("h_separation", 16)
+		for l in [0, 1, 2, 3]:
+			var lh := UI.hbox(6)
+			var dot := Panel.new()
+			dot.custom_minimum_size = Vector2(18, 18)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var ds := StyleBoxFlat.new()
+			ds.set_corner_radius_all(9)
+			ds.bg_color = Fsrs.LEVEL_INFO[l].color
+			dot.add_theme_stylebox_override("panel", ds)
+			lh.add_child(dot)
+			lh.add_child(UI.label(Fsrs.LEVEL_INFO[l].label, 20, Color(UI.INK, 0.7), 600))
+			legend.add_child(lh)
+		v.add_child(legend)
+		v.add_child(UI.para("1 étoile : 4 calculs connus · 2 étoiles : 8 connus (la table suivante s'ouvre) · 3 étoiles : tout maîtrisé", 20))
+	var close := CandyButton.ghost("Fermer", "close", 28)
+	close.pressed.connect(func(): _sheet.queue_free())
+	v.add_child(UI.center(close))
+	c.add_child(v)
+	_sheet = UI.overlay(c, 0.35)
+	(_sheet.get_child(0) as ColorRect).gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: _sheet.queue_free())
+	add_child(_sheet)
+	UI.pop_in(c)
+
+
+func _glyph(kind: String, s: int) -> Glyph:
+	var g := Glyph.new()
+	g.kind = kind
+	g.custom_minimum_size = Vector2(s, s)
+	return g
+
+
+func on_back() -> void:
+	if is_instance_valid(_sheet):
+		_sheet.queue_free()
+		return
+	main.go("home")

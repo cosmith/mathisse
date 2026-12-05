@@ -1,35 +1,66 @@
 name: Android APK
-# Builds the Android app (the site packed with Capacitor) and publishes it as a GitHub
+# Builds the native Android app (Godot project in native/) and publishes it as a GitHub
 # Release. Latest APK: https://github.com/cosmith/mathisse/releases/latest/download/mathisse.apk
 on:
   push:
     branches: [main]
+    paths: [native/**, .github/workflows/android.yml]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
   group: android
   cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.7.2
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 21
-      - run: npm ci
-      - run: npm run build
-      - run: npx cap sync android
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Download Godot and its export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot && cd ~/godot
+          curl -fsSL -o editor.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q editor.zip && rm editor.zip && mv Godot_v*_linux.x86_64 godot
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q templates.tpz && rm templates.tpz
+          # Only the Android templates are needed.
+          mkdir android-templates && mv templates/android_* templates/version.txt android-templates/ && rm -rf templates
+      - name: Install Godot
+        run: |
+          sudo ln -sf ~/godot/godot /usr/local/bin/godot
+          dir=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dir" && cp ~/godot/android-templates/* "$dir"/
+          godot --version
+
+      # The app's own Android code (reading the old app's data, sharing files).
+      - name: Build the Android plugin
+        working-directory: native/android_plugin
+        run: |
+          gradle --no-daemon assembleRelease
+          cp build/outputs/aar/*-release.aar ../addons/mathisse_bridge/bin/mathisse-bridge.aar
+
       # Every APK must be signed with the same key, or it cannot be installed over the
-      # previous one. The key lives in the ANDROID_KEYSTORE_BASE64 repository secret.
-      # Without the secret, the build still runs (with a throwaway key) to check it works,
-      # but nothing is published.
+      # previous one (and reinstalling wipes the children's progress). The key lives in the
+      # ANDROID_KEYSTORE_BASE64 repository secret. Without it, the build runs with a
+      # throwaway key and the APK goes to the apk-build branch, to be re-signed by hand.
       - name: Signing key
         id: key
         env:
@@ -37,24 +68,32 @@ jobs:
         run: |
           if [ -z "$KEYSTORE" ]; then
             echo "::warning::Secret ANDROID_KEYSTORE_BASE64 manquant (Settings > Secrets and variables > Actions) : APK non publié."
-            keytool -genkeypair -keystore android/app/release.keystore -alias mathisse -keyalg RSA -keysize 2048 -validity 1 \
+            keytool -genkeypair -keystore /tmp/release.keystore -alias mathisse -keyalg RSA -keysize 2048 -validity 1 \
               -storepass mathisse -keypass mathisse -dname "CN=test"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
-            echo "$KEYSTORE" | base64 -d > android/app/release.keystore
+            echo "$KEYSTORE" | base64 -d > /tmp/release.keystore
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Build APK
-        working-directory: android
+
+      - name: Export the APK
+        working-directory: native
         env:
-          VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 1.${{ github.run_number }}
-        run: ./gradlew --no-daemon assembleRelease
-      # Unpublished APK (temporary key) pushed to the apk-build branch, to be re-signed by hand.
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: mathisse
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: mathisse
+        run: |
+          # Version code above every version of the old (web) app, which used the run number.
+          sed -i "s/^version\/code=.*/version\/code=$((1000 + GITHUB_RUN_NUMBER))/; s/^version\/name=.*/version\/name=\"2.${GITHUB_RUN_NUMBER}\"/" export_presets.cfg
+          mkdir -p build
+          godot --headless --import || true
+          godot --headless --install-android-build-template --export-release Android build/mathisse.apk
+          ls -la build/mathisse.apk
+
       - name: Keep the unpublished APK on the apk-build branch
         if: steps.key.outputs.publish != 'true'
         run: |
-          mkdir /tmp/apkb && cp android/app/build/outputs/apk/release/app-release.apk /tmp/apkb/
+          mkdir /tmp/apkb && cp native/build/mathisse.apk /tmp/apkb/
           cd /tmp/apkb && git init -q -b apk-build && git add . \
             && git -c user.name=ci -c user.email=ci@localhost commit -qm "APK ${GITHUB_SHA::7}" \
             && git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk-build
@@ -63,11 +102,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk mathisse.apk
+          cp native/build/mathisse.apk mathisse.apk
           tag="apk-${{ github.run_number }}"
           gh release create "$tag" mathisse.apk --latest \
-            --title "Mathisse Android 1.${{ github.run_number }}" \
-            --notes "APK construit depuis ${GITHUB_SHA::7} : $(git log -1 --format=%s). Pour installer : ouvrir mathisse.apk sur la tablette ou le téléphone."
+            --title "Mathisse Android 2.${{ github.run_number }}" \
+            --notes "APK natif construit depuis ${GITHUB_SHA::7} : $(git log -1 --format=%s). Pour installer : ouvrir mathisse.apk sur la tablette ou le téléphone."
           # Keep only the 5 most recent APK releases.
           gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^apk-' | sort -t- -k2 -n -r | tail -n +6 | while read t; do
             gh release delete "$t" --yes --cleanup-tag
