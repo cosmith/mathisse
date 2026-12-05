@@ -16,9 +16,13 @@ export interface AgeTuning {
   fastMs: number; // rise time at skill 1
   minBubbles: number;
   maxBubbles: number;
+  /** Pause before the next bubble, when it differs from GAME.spawnGapMs. */
+  gapMs?: number;
 }
 
 export function tuning(age: number): AgeTuning {
+  // Adult mode: much faster bubbles, two at once from the start, up to four, short pauses.
+  if (age >= 18) return { slowMs: 9000, fastMs: 5000, minBubbles: 2, maxBubbles: 4, gapMs: 900 };
   if (age <= 5) return { slowMs: 21000, fastMs: 14000, minBubbles: 1, maxBubbles: 2 };
   if (age <= 8) return { slowMs: 18000, fastMs: 11500, minBubbles: 1, maxBubbles: 2 };
   if (age <= 10) return { slowMs: 16500, fastMs: 10500, minBubbles: 1, maxBubbles: 3 };

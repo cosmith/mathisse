@@ -307,7 +307,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
         }
       }
 
-      if (!doneRef.current && !timeUpRef.current && st.served < limit() && upCount < bubblesOnScreen(tune, skillRef.current, st.served) && t - lastSpawnRef.current > SPAWN_GAP) {
+      if (!doneRef.current && !timeUpRef.current && st.served < limit() && upCount < bubblesOnScreen(tune, skillRef.current, st.served) && t - lastSpawnRef.current > (tune.gapMs ?? SPAWN_GAP)) {
         spawn(t, W, H);
       }
 

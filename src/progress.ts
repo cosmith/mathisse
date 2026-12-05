@@ -1,6 +1,6 @@
 import { ALL_FACTS, factsOfTable, TABLE_ORDER, type Fact, type Op } from './facts';
 import { level, retrievability, type Level } from './fsrs';
-import type { Profile } from './store';
+import { isAdult, type Profile } from './store';
 
 export const UNLOCK_RATIO = 0.8;
 
@@ -13,6 +13,8 @@ export function tableStats(p: Profile, op: Op, n: number) {
 
 /** Tables unlock in TABLE_ORDER; the next one opens when 80% of the current is known. */
 export function unlockedTables(p: Profile, op: Op): number[] {
+  // Adult mode: everything is open from the start.
+  if (isAdult(p)) return [...TABLE_ORDER];
   const out: number[] = [];
   for (const n of TABLE_ORDER) {
     out.push(n);

@@ -53,7 +53,14 @@ const KEY = 'mathisse:v1';
 
 export const COLORS = ['#ff8fab', '#ffb703', '#6ec6ff', '#90be6d', '#c77dff', '#ff6b6b', '#4cc9f0', '#f4a261'];
 
-export const AGES = [5, 6, 7, 8, 9, 10, 11, 12];
+/** "Adulte" in the age picker: a harder game with every table open from the start. */
+export const ADULT_AGE = 18;
+
+export const AGES = [5, 6, 7, 8, 9, 10, 11, 12, ADULT_AGE];
+
+export const isAdult = (p: Pick<Profile, 'age'>) => (p.age ?? 0) >= ADULT_AGE;
+
+export const ageLabel = (a: number) => (a >= ADULT_AGE ? 'Adulte' : a === 12 ? '12+' : String(a));
 
 export function newProfile(name: string, color: string, age?: number): Profile {
   return {

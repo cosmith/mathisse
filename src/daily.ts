@@ -1,4 +1,4 @@
-import type { Profile } from './store';
+import { isAdult, type Profile } from './store';
 
 /**
  * Each child plays a few short games a day. A game lasts GAME_MS of active play
@@ -23,7 +23,9 @@ export function gamesToday(p: Profile): number {
   return todays(p)?.games ?? 0;
 }
 
+/** Adults play as much as they like. */
 export function gamesLeft(p: Profile): number {
+  if (isAdult(p)) return Infinity;
   return Math.max(0, GAMES_PER_DAY - gamesToday(p));
 }
 
@@ -39,6 +41,7 @@ export function addPlayed(daily: Profile['daily'], ms: number, game: boolean): P
 }
 
 export function gamesLabel(n: number) {
+  if (n === Infinity) return 'autant de parties que tu veux';
   return n === 1 ? '1 partie' : `${n} parties`;
 }
 

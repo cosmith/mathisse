@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { OP_INFO, OPS, type Op } from '../facts';
-import { AGES, COLORS, type Profile } from '../store';
+import { ADULT_AGE, AGES, ageLabel, COLORS, type Profile } from '../store';
 import { Avatar } from '../components/Avatar';
 
 export function ProfilePicker({
@@ -81,7 +81,15 @@ export function EditProfile({
           <input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} placeholder="Prénom" autoFocus={!profile} />
         </label>
         <div className="label">Âge</div>
-        <AgePicker value={age} onChange={setAge} />
+        <AgePicker
+          value={age}
+          onChange={(a) => {
+            setAge(a);
+            // Adult mode: every operation on by default.
+            if (a === ADULT_AGE && age !== ADULT_AGE) setOps({ add: true, mul: true, div: true });
+          }}
+        />
+        {age === ADULT_AGE && <p className="hint">Mode adulte : plus rapide, plus de calculs à la fois, toutes les tables ouvertes dès le début, sans limite de parties.</p>}
         <div className="label">Couleur</div>
         <div className="colors">
           {COLORS.map((c) => (
@@ -134,7 +142,7 @@ export function AgePicker({ value, onChange }: { value: number | null; onChange:
     <div className="ages">
       {AGES.map((a) => (
         <button key={a} className={`age ${value === a ? 'on' : ''}`} onClick={() => onChange(a)}>
-          {a === 12 ? '12+' : a}
+          {ageLabel(a)}
         </button>
       ))}
     </div>

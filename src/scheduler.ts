@@ -1,9 +1,11 @@
 import { factsOfTable, FACT_BY_ID, type Fact, type Op } from './facts';
 import { retrievability } from './fsrs';
 import { dueFacts, unlockedTables } from './progress';
-import type { Profile } from './store';
+import { isAdult, type Profile } from './store';
 
 export const NEW_PER_SESSION = 6;
+/** Adults see many new facts per game, without the answer shown first. */
+export const NEW_PER_SESSION_ADULT = 20;
 
 export interface SessionState {
   served: number;
@@ -61,14 +63,16 @@ export function pickNext(
   const due = dueFacts(p, ops, now).filter((f) => ok(f) && notRecent(f) && !pending.has(f.id));
   // 3. New facts from unlocked tables, in order.
   const fresh = pool.filter((f) => !p.cards[f.id] && !st.introduced.has(f.id) && ok(f));
-  const canNew = st.newIntroduced < NEW_PER_SESSION && fresh.length > 0;
+  const adult = isAdult(p);
+  const canNew = st.newIntroduced < (adult ? NEW_PER_SESSION_ADULT : NEW_PER_SESSION) && fresh.length > 0;
 
   if (due.length && (!canNew || Math.random() < 0.65)) return { fact: rand(due, 3), learn: false };
   if (canNew) {
-    const f = rand(fresh, 2);
+    // Adults: any table, not the easy ones first.
+    const f = rand(fresh, adult ? fresh.length : 2);
     st.newIntroduced++;
     st.introduced.add(f.id);
-    return { fact: f, learn: true };
+    return { fact: f, learn: !adult };
   }
 
   // 4. Nothing due: practise the least solid known facts.
@@ -80,5 +84,5 @@ export function pickNext(
   const any = pool.filter(ok);
   if (!any.length) return null;
   const f = rand(any);
-  return { fact: f, learn: !p.cards[f.id] };
+  return { fact: f, learn: !adult && !p.cards[f.id] };
 }
