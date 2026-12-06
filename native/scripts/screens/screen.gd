@@ -11,6 +11,33 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _enter_tree() -> void:
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+
+
+## Touch scrolling everywhere: inside a list, cards, panels and pictures let a drag through to
+## the ScrollContainer (Godot's panels stop the touch by default, so dragging on them did
+## nothing). Buttons already pass drags on; text fields keep theirs.
+func _on_node_added(n: Node) -> void:
+	if not (n is Control) or not is_ancestor_of(n):
+		return
+	var c := n as Control
+	if c.mouse_filter != Control.MOUSE_FILTER_STOP or c is BaseButton or c is LineEdit or c is TextEdit or c is ScrollContainer or c is Range:
+		return
+	var p := c.get_parent()
+	while p != null and p != self:
+		if p is ScrollContainer:
+			c.mouse_filter = Control.MOUSE_FILTER_PASS
+			return
+		p = p.get_parent()
+
+
 ## Builds the interface (called once, after main and args are set).
 func build() -> void:
 	pass

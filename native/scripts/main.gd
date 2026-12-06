@@ -21,6 +21,7 @@ var stage_root: Node3D
 var ui_layer: CanvasLayer
 var ui_root: Control
 var fade: ColorRect
+var _snap: TextureRect
 var screen: Screen
 var screen_name := ""
 var _busy := false
@@ -48,14 +49,31 @@ func _ready() -> void:
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fl.add_child(fade)
+	_snap = TextureRect.new()
+	_snap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_snap.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_snap.stretch_mode = TextureRect.STRETCH_SCALE
+	_snap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_snap.visible = false
+	fl.add_child(_snap)
 	var start := "boot"
 	var args := {}
 	var shot := ""
 	var wait := 2.0
+	var tour := []
+	var shotdir := "/tmp/shots"
 	# Development options (after "--" on the command line): --screen=home --profile=0
-	# --args={"ops":["mul"]} --shot=out.png --wait=3
+	# --args={"ops":["mul"]} --shot=out.png --wait=3, and those of Dev (--seed, --tour...).
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--screen="):
+		if a.begins_with("--seed="):
+			Dev.seed(a.substr(7))
+		elif a.begins_with("--tour="):
+			tour = a.substr(7).split(";")
+		elif a.begins_with("--shotdir="):
+			shotdir = a.substr(10)
+		elif a == "--timing":
+			Dev.timing = true
+		elif a.begins_with("--screen="):
 			start = a.substr(9)
 		elif a.begins_with("--profile="):
 			Store.current_id = Store.profiles()[int(a.substr(10))].id
@@ -67,6 +85,9 @@ func _ready() -> void:
 			shot = a.substr(7)
 		elif a.begins_with("--wait="):
 			wait = float(a.substr(7))
+	if not tour.is_empty():
+		Dev.run_tour(self, tour, shotdir)
+		return
 	go(start, args, true)
 	if shot != "":
 		await get_tree().create_timer(wait).timeout
@@ -91,37 +112,74 @@ func safe_margins() -> Dictionary:
 	}
 
 
+## How deep each screen is: going deeper zooms in, going back zooms out.
+const DEPTH := {"boot": 0, "profiles": 1, "parents": 2, "edit": 2, "age": 2, "home": 2, "path": 3, "shop": 3, "house": 3, "game": 3}
+
+
+## Shows another screen. The current picture is frozen on top while the new screen is built
+## underneath, then it dissolves away with a small zoom: no blank frame, no long fade.
 func go(name: String, args := {}, instant := false) -> void:
 	if _busy:
 		return
 	_busy = true
-	if not instant:
-		fade.mouse_filter = Control.MOUSE_FILTER_STOP
-		var tw := create_tween()
-		tw.tween_property(fade, "modulate:a", 1.0, 0.16)
-		await tw.finished
+	var forward: bool = DEPTH.get(name, 2) >= DEPTH.get(screen_name, 0)
+	var cross := not instant and screen != null
+	_snap.mouse_filter = Control.MOUSE_FILTER_STOP
+	if cross:
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		_snap.texture = ImageTexture.create_from_image(img)
+		_snap.modulate.a = 1.0
+		_snap.scale = Vector2.ONE
+		_snap.visible = true
+	_swap(name, args)
+	if not cross:
+		var tw0 := create_tween()
+		tw0.tween_property(fade, "modulate:a", 0.0, 0.35 if not instant else 0.5)
+		_snap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_busy = false
+		return
+	# The new screen's first frame (layout, shaders) is drawn under the frozen picture.
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_snap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_busy = false
+	_snap.pivot_offset = _snap.size / 2
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_snap, "modulate:a", 0.0, 0.22)
+	tw.tween_property(_snap, "scale", Vector2.ONE * (1.07 if forward else 0.95), 0.22)
+	if is_instance_valid(screen):
+		screen.position.y = 36.0 if forward else -36.0
+		tw.tween_property(screen, "position:y", 0.0, 0.3)
+	tw.chain().tween_callback(func():
+		_snap.visible = false
+		_snap.texture = null)
+
+
+func _swap(name: String, args: Dictionary) -> void:
 	if screen:
+		ui_root.remove_child(screen)
 		screen.queue_free()
 		screen = null
 	for c in stage_root.get_children():
+		stage_root.remove_child(c)
 		c.queue_free()
-	await get_tree().process_frame
 	var s: Screen = SCREENS[name].new()
 	s.main = self
 	s.args = args
 	s.name = name.capitalize()
 	screen = s
 	screen_name = name
+	var t0 := Time.get_ticks_usec()
 	ui_root.add_child(s)
 	var st := s.make_stage()
 	if st:
 		stage_root.add_child(st)
+	var t1 := Time.get_ticks_usec()
 	s.build()
+	if Dev.timing:
+		print("TIMING %s stage=%.1fms ui=%.1fms" % [name, (t1 - t0) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
 	Sfx.music(s.music())
-	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tw2 := create_tween()
-	tw2.tween_property(fade, "modulate:a", 0.0, 0.28 if not instant else 0.5)
-	_busy = false
 
 
 func _notification(what: int) -> void:

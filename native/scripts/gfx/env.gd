@@ -121,6 +121,7 @@ static func make(preset: String) -> Node3D:
 	sun.name = "Sun"
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
+	sun.shadow_normal_bias = 3.5
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 30.0
 	sun.light_angular_distance = 1.5

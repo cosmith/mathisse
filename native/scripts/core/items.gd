@@ -1,5 +1,6 @@
 class_name Items
-## Shop items and house stages (same ids and prices as the web version).
+## Shop items and house stages. The ids and prices of the web version are kept; items marked
+## "new" exist only in the app (the web version simply shows nothing for them).
 
 const SLOTS := [
 	{"id": "head", "label": "Chapeaux", "icon": "featured_seasonal_and_gifts"},
@@ -11,6 +12,13 @@ const SLOTS := [
 
 const ITEMS := [
 	{"id": "flower", "slot": "head", "name": "Fleur", "price": 30},
+	{"id": "catears", "slot": "head", "name": "Oreilles de chat", "price": 90, "new": true},
+	{"id": "bunnyears", "slot": "head", "name": "Oreilles de lapin", "price": 140, "new": true},
+	{"id": "flowercrown", "slot": "head", "name": "Couronne de fleurs", "price": 220, "new": true},
+	{"id": "chef", "slot": "head", "name": "Toque de chef", "price": 320, "new": true},
+	{"id": "cowboy", "slot": "head", "name": "Chapeau de cowboy", "price": 500, "new": true},
+	{"id": "propeller", "slot": "head", "name": "Casquette à hélice", "price": 950, "new": true},
+	{"id": "halo", "slot": "head", "name": "Auréole", "price": 2500, "new": true},
 	{"id": "bow", "slot": "head", "name": "Nœud", "price": 45},
 	{"id": "cap", "slot": "head", "name": "Casquette", "price": 60},
 	{"id": "party", "slot": "head", "name": "Chapeau de fête", "price": 80},
@@ -27,6 +35,8 @@ const ITEMS := [
 	{"id": "diamond", "slot": "head", "name": "Couronne de diamants", "price": 6000},
 	{"id": "clown", "slot": "face", "name": "Nez de clown", "price": 25},
 	{"id": "glasses", "slot": "face", "name": "Lunettes", "price": 50},
+	{"id": "starglasses", "slot": "face", "name": "Lunettes étoiles", "price": 160, "new": true},
+	{"id": "monocle", "slot": "face", "name": "Monocle", "price": 380, "new": true},
 	{"id": "mustache", "slot": "face", "name": "Moustache", "price": 70},
 	{"id": "sunglasses", "slot": "face", "name": "Lunettes de soleil", "price": 120},
 	{"id": "hearts", "slot": "face", "name": "Lunettes cœurs", "price": 200},
@@ -37,6 +47,10 @@ const ITEMS := [
 	{"id": "visor", "slot": "face", "name": "Visière laser", "price": 1600},
 	{"id": "lollipop", "slot": "hand", "name": "Sucette", "price": 35},
 	{"id": "balloon", "slot": "hand", "name": "Ballon", "price": 60},
+	{"id": "flowers", "slot": "hand", "name": "Bouquet de fleurs", "price": 120, "new": true},
+	{"id": "teddy", "slot": "hand", "name": "Doudou ourson", "price": 220, "new": true},
+	{"id": "umbrella", "slot": "hand", "name": "Parapluie", "price": 400, "new": true},
+	{"id": "book", "slot": "hand", "name": "Livre de sorts", "price": 1000, "new": true},
 	{"id": "icecream", "slot": "hand", "name": "Glace", "price": 90},
 	{"id": "woodsword", "slot": "hand", "name": "Épée en bois", "price": 150},
 	{"id": "fishing", "slot": "hand", "name": "Canne à pêche", "price": 280},
@@ -49,6 +63,9 @@ const ITEMS := [
 	{"id": "firesword", "slot": "hand", "name": "Épée de feu", "price": 4000},
 	{"id": "crystal", "slot": "hand", "name": "Épée de cristal", "price": 7000},
 	{"id": "backpack", "slot": "back", "name": "Sac à dos", "price": 100},
+	{"id": "bee", "slot": "back", "name": "Ailes d'abeille", "price": 180, "new": true},
+	{"id": "turtle", "slot": "back", "name": "Carapace de tortue", "price": 260, "new": true},
+	{"id": "fairy", "slot": "back", "name": "Ailes de fée", "price": 900, "new": true},
 	{"id": "cape", "slot": "back", "name": "Cape de héros", "price": 350},
 	{"id": "butterfly", "slot": "back", "name": "Ailes de papillon", "price": 700},
 	{"id": "angel", "slot": "back", "name": "Ailes d'ange", "price": 1400},
@@ -57,7 +74,11 @@ const ITEMS := [
 	{"id": "phoenix", "slot": "back", "name": "Ailes de feu", "price": 5000},
 	{"id": "chick", "slot": "pet", "name": "Poussin", "price": 200},
 	{"id": "bunny", "slot": "pet", "name": "Lapin", "price": 450},
+	{"id": "fish", "slot": "pet", "name": "Poisson rouge", "price": 350, "new": true},
 	{"id": "cat", "slot": "pet", "name": "Chat", "price": 600},
+	{"id": "penguin", "slot": "pet", "name": "Pingouin", "price": 800, "new": true},
+	{"id": "fox", "slot": "pet", "name": "Renard", "price": 900, "new": true},
+	{"id": "panda", "slot": "pet", "name": "Panda", "price": 1400, "new": true},
 	{"id": "dog", "slot": "pet", "name": "Chien", "price": 600},
 	{"id": "owl", "slot": "pet", "name": "Hibou", "price": 1000},
 	{"id": "robot", "slot": "pet", "name": "Robot", "price": 1800},

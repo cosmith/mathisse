@@ -15,6 +15,8 @@ static func mat(color, rough := 0.5, metal := 0.0, rim := 0.25) -> StandardMater
 	m.albedo_color = c
 	m.roughness = rough
 	m.metallic = metal
+	# Soft "wrap" lighting: toys look rounder and friendlier than with plain Lambert.
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	if metal > 0.5:
 		m.metallic_specular = 0.8
 	if rim > 0.0:
@@ -419,3 +421,105 @@ static func camera(parent: Node3D, fov_h: float, pos: Vector3, target: Vector3) 
 	parent.add_child(c)
 	c.look_at_from_position(pos, target)
 	return c
+
+
+## Solid of revolution around +Y from a profile of (radius, height) points, bottom to top
+## (hats, cups, cones, bottles, domes). Smooth normals.
+static func lathe(parent: Node3D, profile: Array, m: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, scl := Vector3.ONE, segs := 40, smooth := 4) -> MeshInstance3D:
+	var key := "lathe|%s|%d|%d" % [str(profile), segs, smooth]
+	var mesh := _cached(key, func(): return _lathe_mesh(profile, segs, smooth))
+	var mi := _mi(mesh, m, pos, scl, rot)
+	parent.add_child(mi)
+	return mi
+
+
+static func _lathe_mesh(profile: Array, segs: int, smooth: int) -> ArrayMesh:
+	# Catmull-Rom through the profile points for soft curves.
+	var pts: Array[Vector2] = []
+	var n := profile.size()
+	for i in n - 1:
+		var p0: Vector2 = profile[maxi(0, i - 1)]
+		var p1: Vector2 = profile[i]
+		var p2: Vector2 = profile[i + 1]
+		var p3: Vector2 = profile[mini(n - 1, i + 2)]
+		for k in smooth:
+			var t := float(k) / smooth
+			var t2 := t * t
+			var t3 := t2 * t
+			pts.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	pts.append(profile[n - 1])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		for s in segs:
+			var t0 := TAU * s / segs
+			var t1 := TAU * (s + 1) / segs
+			var v00 := Vector3(cos(t0) * a.x, a.y, sin(t0) * a.x)
+			var v01 := Vector3(cos(t1) * a.x, a.y, sin(t1) * a.x)
+			var v10 := Vector3(cos(t0) * b.x, b.y, sin(t0) * b.x)
+			var v11 := Vector3(cos(t1) * b.x, b.y, sin(t1) * b.x)
+			# Clockwise seen from outside (Godot's front faces).
+			for v in [v00, v01, v10, v01, v11, v10]:
+				st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## Puffy flat shape: an outline inflated like a cushion (stars, hearts, wings, leaves).
+## The outline should be star-shaped around its centre.
+static func puffy(parent: Node3D, outline: PackedVector2Array, thickness: float, m: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
+	var key := "puffy|%s|%.3f" % [str(outline).hash(), thickness]
+	var mesh := _cached(key, func(): return _puffy_mesh(outline, thickness))
+	var mi := _mi(mesh, m, pos, scl, rot)
+	parent.add_child(mi)
+	return mi
+
+
+static func _puffy_mesh(outline: PackedVector2Array, th: float) -> ArrayMesh:
+	var c := Vector2.ZERO
+	for p in outline:
+		c += p
+	c /= outline.size()
+	var rings := [1.0, 0.93, 0.8, 0.6, 0.35, 0.0]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var n := outline.size()
+	var h := th / 2.0
+	for face in [1.0, -1.0]:
+		for r in rings.size() - 1:
+			var s0: float = rings[r]
+			var s1: float = rings[r + 1]
+			var z0: float = h * sqrt(maxf(0.0, 1.0 - s0 * s0)) * face + 0.0
+			var z1: float = h * sqrt(maxf(0.0, 1.0 - s1 * s1)) * face
+			# A thin rim so the edge is not razor sharp.
+			z0 += 0.12 * h * face
+			z1 += 0.12 * h * face
+			for i in n:
+				var a := outline[i]
+				var b := outline[(i + 1) % n]
+				var a0 := c + (a - c) * s0
+				var b0 := c + (b - c) * s0
+				var a1 := c + (a - c) * s1
+				var b1 := c + (b - c) * s1
+				var quad := [Vector3(a0.x, a0.y, z0), Vector3(a1.x, a1.y, z1), Vector3(b0.x, b0.y, z0), Vector3(b0.x, b0.y, z0), Vector3(a1.x, a1.y, z1), Vector3(b1.x, b1.y, z1)]
+				var ccw := _area(outline) > 0
+				if (face > 0) != ccw:
+					quad = [quad[0], quad[2], quad[1], quad[3], quad[5], quad[4]]
+				for v in quad:
+					st.add_vertex(v)
+	# Side band joining the two faces.
+	var ccw2 := _area(outline) > 0
+	for i in n:
+		var a := outline[i]
+		var b := outline[(i + 1) % n]
+		var q := [Vector3(a.x, a.y, 0.12 * h), Vector3(a.x, a.y, -0.12 * h), Vector3(b.x, b.y, 0.12 * h), Vector3(b.x, b.y, 0.12 * h), Vector3(a.x, a.y, -0.12 * h), Vector3(b.x, b.y, -0.12 * h)]
+		if not ccw2:
+			q = [q[0], q[2], q[1], q[3], q[5], q[4]]
+		for v in q:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()

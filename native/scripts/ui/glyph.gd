@@ -29,6 +29,8 @@ func _draw() -> void:
 			_star(c, s * 0.5, on)
 		"lock":
 			_lock(c, s)
+		"gem":
+			_gem(c, s * 0.5)
 
 
 func _coin(c: Vector2, r: float) -> void:
@@ -47,7 +49,7 @@ func _brick(c: Vector2, s: float) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#e8673a")
 	sb.border_color = Color("#a63d1c")
-	sb.border_width_bottom = int(s * 0.1)
+	sb.border_width_bottom = maxi(2, int(s * 0.1))
 	sb.set_corner_radius_all(int(s * 0.12))
 	sb.anti_aliasing_size = 1.0
 	draw_style_box(sb, r)
@@ -87,7 +89,16 @@ func _lock(c: Vector2, s: float) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#ffc233")
 	sb.border_color = Color("#d48806")
-	sb.border_width_bottom = int(s * 0.06)
+	sb.border_width_bottom = maxi(2, int(s * 0.06))
 	sb.set_corner_radius_all(int(s * 0.08))
 	draw_style_box(sb, body)
 	draw_circle(body.get_center() - Vector2(0, s * 0.03), s * 0.06, Color("#7a4a00"))
+
+
+func _gem(c: Vector2, r: float) -> void:
+	var col := Color.WHITE
+	var top := PackedVector2Array([c + Vector2(-r, -r * 0.25), c + Vector2(-r * 0.5, -r * 0.8), c + Vector2(r * 0.5, -r * 0.8), c + Vector2(r, -r * 0.25)])
+	var full := PackedVector2Array([c + Vector2(-r, -r * 0.25), c + Vector2(-r * 0.5, -r * 0.8), c + Vector2(r * 0.5, -r * 0.8), c + Vector2(r, -r * 0.25), c + Vector2(0, r)])
+	draw_colored_polygon(full, col.darkened(0.25))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.55, -r * 0.25), c + Vector2(r * 0.55, -r * 0.25), c + Vector2(0, r * 0.85)]), col)
+	draw_colored_polygon(top, col.lightened(0.5))

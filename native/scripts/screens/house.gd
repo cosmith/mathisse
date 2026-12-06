@@ -88,7 +88,7 @@ func _fill_card() -> void:
 		v.add_child(dots)
 		var row := UI.hbox(10)
 		var info := UI.vbox(0)
-		info.add_child(UI.label("Étape %d/%d · en bleu sur l'île" % [n + 1, Items.HOUSE_STAGES.size()], 22, Color(UI.INK, 0.55), 600))
+		info.add_child(UI.label("Étape %d/%d · la prochaine, en bleu" % [n + 1, Items.HOUSE_STAGES.size()], 22, Color(UI.INK, 0.55), 600))
 		info.add_child(UI.label(next.name, 38, UI.INK, 700))
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
@@ -102,7 +102,7 @@ func _fill_card() -> void:
 		v.add_child(row)
 		v.add_child(UI.bar(minf(1.0, float(p.bricks) / next.cost), minf(1.0, float(p.bricks) / next.cost), 18, Color(UI.INK, 0.08)))
 		var can: bool = int(p.bricks) >= int(next.cost)
-		var b := CandyButton.make("Construire !" if can else "Encore %d briques" % (int(next.cost) - int(p.bricks)), UI.ORANGE, "construction", 40)
+		var b := CandyButton.make("Construire !" if can else ("Encore 1 brique" if int(next.cost) - int(p.bricks) == 1 else "Encore %d briques" % (int(next.cost) - int(p.bricks))), UI.ORANGE, "construction", 40)
 		b.disabled = not can
 		b.pressed.connect(_build_next)
 		v.add_child(b)

@@ -30,7 +30,7 @@ func build() -> void:
 	var id: String = args.get("id", "")
 	_p = Store.profile_by_id(id) if id != "" else {}
 	if _p.is_empty():
-		_color = Store.COLORS.pick_random()
+		_color = Store.COLORS.slice(0, 12).pick_random()
 	else:
 		_color = str(_p.avatar.color)
 		_ops = _p.ops.duplicate()
@@ -143,14 +143,13 @@ func _toggle_op(op: String) -> void:
 
 func _sync() -> void:
 	for a in _age_btns:
-		_age_btns[a].set_color(UI.BLUE if _age != null and int(_age) == a else Color(1, 1, 1, 0.95))
-		_age_btns[a]._label.label_settings.font_color = Color.WHITE if _age != null and int(_age) == a else UI.INK
+		var sel: bool = _age != null and int(_age) == a
+		_age_btns[a].set_style(UI.BLUE if sel else Color(1, 1, 1, 0.96), Color.WHITE if sel else UI.INK)
 	for c in _color_btns:
 		_color_btns[c].scale = Vector2.ONE * (1.15 if c == _color else 1.0)
 	for op in _op_btns:
 		var on: bool = _ops.get(op, false)
-		_op_btns[op].set_color(UI.PURPLE if on else Color(1, 1, 1, 0.95))
-		_op_btns[op]._label.label_settings.font_color = Color.WHITE if on else UI.INK
+		_op_btns[op].set_style(UI.PURPLE if on else Color(1, 1, 1, 0.96), Color.WHITE if on else UI.INK)
 	_adult_hint.visible = _age != null and int(_age) == Store.ADULT_AGE
 	_validate()
 

@@ -8,7 +8,7 @@ signal changed
 const KEY := "mathisse:v1"
 const REV := 2
 const THEMES: Array[String] = ["sea", "space", "sky", "volcano", "arctic"]
-const COLORS: Array[String] = ["#ff8fab", "#ffb703", "#6ec6ff", "#90be6d", "#c77dff", "#ff6b6b", "#4cc9f0", "#f4a261"]
+const COLORS: Array[String] = ["#ff8fab", "#ffb703", "#6ec6ff", "#90be6d", "#c77dff", "#ff6b6b", "#4cc9f0", "#f4a261", "#f15bb5", "#ffd23f", "#2ec4b6", "#a3a3ff", "#b8f2e6", "#5e60ce", "#a1887f", "#f1f3f5"]
 const ADULT_AGE := 18
 const AGES: Array[int] = [5, 6, 7, 8, 9, 10, 11, 12, 18]
 const COINS_PER_STAR := 10

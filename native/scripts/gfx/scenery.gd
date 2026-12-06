@@ -61,7 +61,7 @@ static func flower(parent: Node3D, pos: Vector3, col: Color, s := 1.0) -> Node3D
 
 static func rock(parent: Node3D, pos: Vector3, s := 0.4, col := Color("#9aa3b5"), seed_v := 1) -> MeshInstance3D:
 	var r := rng(seed_v)
-	return Gfx.sphere(parent, s, Gfx.mat(col, 0.9, 0.0, 0.1), pos, Vector3(1.0, r.randf_range(0.55, 0.8), r.randf_range(0.8, 1.1)), Vector3(r.randf() * 20, r.randf() * 360, 0), 10)
+	return Gfx.sphere(parent, s, Gfx.mat(col, 0.9, 0.0, 0.1), pos, Vector3(1.0, r.randf_range(0.55, 0.8), r.randf_range(0.8, 1.1)), Vector3(r.randf() * 20, r.randf() * 360, 0), 16)
 
 
 ## Puffy cartoon cloud.
@@ -94,9 +94,10 @@ static func lobby(parent: Node3D, radius := 4.0) -> Node3D:
 	for i in 5:
 		var a := PI * 1.1 + i * 0.35 + r.randf() * 0.2
 		tree(n, Vector3(cos(a) * (radius - 0.8), 0, sin(a) * (radius - 0.8) - 0.2), r.randf_range(1.5, 2.3), i + 1)
+	# Rocks only at the back and on the sides, never in front of the players.
 	for i in 3:
-		var a := r.randf_range(-0.3, 0.3) + i * 2.1
-		rock(n, Vector3(cos(a) * (radius - 0.6), 0.05, sin(a) * (radius - 0.6)), r.randf_range(0.2, 0.35), Color("#b8c0cc"), i)
+		var a := PI * (1.15 + i * 0.35) + r.randf_range(-0.1, 0.1)
+		rock(n, Vector3(cos(a) * (radius - 0.6), 0.05, sin(a) * (radius - 0.6)), r.randf_range(0.18, 0.3), Color("#a9b4c4"), i)
 	island(n, 1.6, Vector3(-7.5, 1.6, -9.0), 11)
 	tree(n, Vector3(-7.5, 1.6, -9.0), 1.8, 4)
 	island(n, 1.1, Vector3(7.0, 3.2, -11.0), 12)

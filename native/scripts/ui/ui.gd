@@ -134,7 +134,7 @@ static func make_theme() -> Theme:
 ## Rounded card. glass: translucent white over the 3D scene.
 static func card_style(glass := false, radius := 40, color := Color(1, 1, 1, 0.96)) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(1, 1, 1, 0.78) if glass else color
+	s.bg_color = Color(1, 1, 1, 0.9) if glass else color
 	s.set_corner_radius_all(radius)
 	s.shadow_color = Color(0.05, 0.12, 0.3, 0.22)
 	s.shadow_size = 24

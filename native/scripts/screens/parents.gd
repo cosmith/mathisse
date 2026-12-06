@@ -41,17 +41,26 @@ func build() -> void:
 		pic.custom_minimum_size = Vector2(64, 64)
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		Portrait.request("avatar", p.avatar, 128, func(t): if is_instance_valid(pic): pic.texture = t)
+		Portrait.request("avatar", p.avatar, 128, pic.set_texture)
 		row.add_child(pic)
 		var nm := UI.label(p.name, 28, UI.INK, 700)
 		nm.custom_minimum_size.x = 150
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.add_child(nm)
-		var games := mini(Daily.GAMES_PER_DAY, Daily.games_today(p))
-		var b := UI.bar(float(games) / Daily.GAMES_PER_DAY, 0, 18, Color(UI.INK, 0.08))
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(b)
 		var ms := Daily.played_today(p)
-		row.add_child(UI.label("%d/%d · %d:%02d" % [games, Daily.GAMES_PER_DAY, int(ms / 60000), int(fmod(ms, 60000) / 1000)], 22, Color(UI.INK, 0.6), 600))
+		var clock := "%d:%02d" % [int(ms / 60000), int(fmod(ms, 60000) / 1000)]
+		if Store.is_adult(p):
+			# Grown-ups have no daily limit: just the time played.
+			var fill := UI.label("sans limite", 22, Color(UI.INK, 0.45), 600)
+			fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(fill)
+			row.add_child(UI.label(clock, 22, Color(UI.INK, 0.6), 600))
+		else:
+			var games := mini(Daily.GAMES_PER_DAY, Daily.games_today(p))
+			var b := UI.bar(float(games) / Daily.GAMES_PER_DAY, 0, 18, Color(UI.INK, 0.08))
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(b)
+			row.add_child(UI.label("%d/%d · %s" % [games, Daily.GAMES_PER_DAY, clock], 22, Color(UI.INK, 0.6), 600))
 		c1.add_child(row)
 
 	# Export.
@@ -162,6 +171,30 @@ func _check_paste() -> void:
 func _restore() -> void:
 	if _pending.is_empty():
 		return
+	var here: Array = Store.profiles().map(func(p): return p.name)
+	var c := UI.card()
+	var v := UI.vbox(18)
+	var t := UI.para("Remplacer les joueurs de cet appareil (%s) par ceux du code (%s) ? Les progrès actuels de cet appareil seront effacés." % [", ".join(here), ", ".join(_pending.names)], 28, UI.INK)
+	t.custom_minimum_size.x = 540
+	v.add_child(t)
+	var row := UI.hbox(14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var no := CandyButton.ghost("Non", "", 30)
+	var yes := CandyButton.make("Oui, remplacer", UI.ORANGE, "download", 30)
+	row.add_child(no)
+	row.add_child(yes)
+	v.add_child(row)
+	c.add_child(v)
+	var ov := UI.overlay(c)
+	add_child(ov)
+	UI.pop_in(c)
+	no.pressed.connect(func(): ov.queue_free())
+	yes.pressed.connect(func():
+		ov.queue_free()
+		_do_restore())
+
+
+func _do_restore() -> void:
 	Backup.restore(_pending)
 	Sfx.play("success")
 	_say(_restore_msg, "C'est fait ! Joueurs chargés : %s." % ", ".join(_pending.names))
@@ -173,3 +206,9 @@ func _restore() -> void:
 
 func on_back() -> void:
 	main.go("profiles")
+
+
+func dev_action(key: String, _val: String) -> void:
+	if key == "restore":
+		_pending = {"names": ["Sarah", "Augustin"]}
+		_restore()

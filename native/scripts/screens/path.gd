@@ -4,6 +4,9 @@ extends Screen
 ## stop to see its calculations.
 
 const STEP := 2.4
+## A long lens from far away: the trail stays flat and readable (no fish-eye at the edges).
+const CAM_FOV := 24.0
+const CAM_Z := 20.5
 const BG_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
@@ -29,9 +32,14 @@ vec3 band(float y) {
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	vec3 c = band(wy);
-	vec2 g = floor(UV * vec2(90.0, 400.0));
-	float st = step(0.985, h(g)) * smoothstep(4.8 * 3.9, 4.8 * 4.6, wy);
-	c += vec3(st);
+	// Round stars that twinkle, only in the space band.
+	vec2 cell = UV * vec2(60.0, 66.0);
+	vec2 g = floor(cell);
+	float r = h(g);
+	vec2 f = fract(cell) - 0.5 - (vec2(h(g + 1.3), h(g + 7.1)) - 0.5) * 0.6;
+	float tw = 0.55 + 0.45 * sin(TIME * (1.5 + r * 3.0) + r * 40.0);
+	float dotv = smoothstep(0.075, 0.02, length(f)) * step(0.88, r) * tw;
+	c += vec3(1.0, 0.95, 0.85) * dotv * 1.4 * smoothstep(4.8 * 3.9, 4.8 * 4.6, wy);
 	ALBEDO = c;
 }
 """
@@ -43,28 +51,51 @@ var _stops: Array = [] # {i, n, unlocked, known, mastered, counts, pos}
 var _scroll := 0.0
 var _scroll_v := 0.0
 var _max_y := 0.0
+var _min_y := 0.0
+var _top_y := 0.0 # height of the trail's end (treasure)
 var _moved := 0.0
 var _sheet: Control
 var _avatar: Avatar3D
 var _seg_btns := {}
 var _total: Label
+var _decor_root: Node3D
+var _here: Control
 
 
 func make_stage() -> Node3D:
 	var root := Node3D.new()
 	root.add_child(Env.make("path"))
 	(root.get_node("Env").get_child(0) as WorldEnvironment).environment.fog_enabled = false
-	_cam = Gfx.camera(root, 50, Vector3(0, 2.0, 9.5), Vector3(0, 2.0, 0))
+	_cam = Gfx.camera(root, CAM_FOV, Vector3(0, 2.0, CAM_Z), Vector3(0, 2.0, 0))
+	_decor_root = Node3D.new()
+	root.add_child(_decor_root)
 	_world = Node3D.new()
 	root.add_child(_world)
 	var ops := Store.enabled_ops(Store.current())
 	_op = ops[0] if ops.size() else "mul"
+	_top_y = _node_pos(Facts.TABLE_ORDER.size() - 1).y + 2.0
+	_max_y = _top_y
+	_limits()
+	_build_decor()
 	_build_world()
 	return root
 
 
 func _node_pos(i: int) -> Vector3:
 	return Vector3(1.55 * sin(i * 1.25 + 0.4), 1.0 + i * STEP, 0)
+
+
+## The scenery (sky bands, beach, trees, volcanoes...) does not depend on the operation:
+## built once, so switching between +, x and / is instant.
+func _build_decor() -> void:
+	var bg := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(80, _top_y + 60)
+	bg.mesh = q
+	bg.material_override = Shaders.material(BG_SHADER)
+	bg.position = Vector3(0, _top_y / 2, -14)
+	_decor_root.add_child(bg)
+	_decor()
 
 
 func _build_world() -> void:
@@ -74,16 +105,6 @@ func _build_world() -> void:
 	var p := Store.current()
 	var unlocked := Progress.unlocked_tables(p, _op)
 	var n := Facts.TABLE_ORDER.size()
-	_max_y = _node_pos(n - 1).y + 2.5
-	# Background.
-	var bg := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(60, _max_y + 40)
-	bg.mesh = q
-	bg.material_override = Shaders.material(BG_SHADER)
-	bg.position = Vector3(0, _max_y / 2, -14)
-	_world.add_child(bg)
-	_decor()
 	# The trail.
 	var pts: Array = [Vector3(0, -1.0, 0.0)]
 	for i in n:
@@ -113,12 +134,15 @@ func _build_world() -> void:
 	# The player at the current stop.
 	_avatar = Avatar3D.new(p.avatar)
 	var cpos: Vector3 = _stops[maxi(current, 0)].pos if current >= 0 else top
-	_avatar.position = cpos + Vector3(1.0 if cpos.x < 0 else -1.0, -0.55, 0.6)
-	_avatar.scale = Vector3.ONE * 0.8
+	# Stand beside the stop, on the side with the most room, with the pet on the outside
+	# (mirrored when standing on the right).
+	var side := 1.0 if cpos.x < 0.3 else -1.0
+	_avatar.position = cpos + Vector3(1.45 * side, -0.62, 0.5)
+	_avatar.scale = Vector3(-side, 1.0, 1.0)
+	_avatar.rotation_degrees.y = -12.0 * side
 	_world.add_child(_avatar)
-	var tag := Gfx.text3d(_world, "Tu es ici", 64, Color.WHITE, Color("#ff5d8f"), _avatar.position + Vector3(0, 1.35, 0))
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_scroll = clampf(cpos.y - 0.5, 0.0, _max_y)
+	_limits()
+	_scroll = clampf(cpos.y - 1.5, _min_y, _max_y)
 
 
 func _make_stop(s: Dictionary, is_current: bool) -> void:
@@ -138,8 +162,13 @@ func _make_stop(s: Dictionary, is_current: bool) -> void:
 		label.pixel_size = 0.0035
 		var stars := [s.known >= 4, s.known >= 8, s.mastered == 10]
 		for k in 3:
-			var star := Gfx.slab(n, Gfx.star_pts(0.16), 0.06, Gfx.glow("#ffd23f", 1.5) if stars[k] else Gfx.mat(Color(1, 1, 1, 0.45), 0.6), Vector3((k - 1) * 0.36, 0.82 + (0.08 if k == 1 else 0.0), 0.05))
+			var a := deg_to_rad(90.0 + (1 - k) * 34.0)
+			var on: bool = stars[k]
+			var sm: Material = Gfx.glow("#ffd23f", 1.4) if on else Gfx.mat(Color("#dfe6f0"), 0.6)
+			var star := Gfx.slab(n, Gfx.star_pts(0.19 if k == 1 else 0.16), 0.07, sm, Vector3(cos(a) * 1.05, sin(a) * 1.05 - 0.04, 0.12), Vector3(0, 0, (1 - k) * 18.0))
 			star.name = "Star%d" % k
+			if on:
+				Gfx.slab(n, Gfx.star_pts(0.235 if k == 1 else 0.2), 0.04, Gfx.mat("#e09b00", 0.5), Vector3(cos(a) * 1.05, sin(a) * 1.05 - 0.04, 0.09), Vector3(0, 0, (1 - k) * 18.0))
 	else:
 		_lock(n)
 	if is_current:
@@ -188,9 +217,14 @@ func _decor() -> void:
 	var r := Scenery.rng(3)
 	var band := STEP * 2.0
 	# Beach: water and sand, palm trees.
-	var water := Gfx.box(_world, Vector3(40, 0.2, 10), Shaders.material(Shaders.WATER, {"deep": Color("#1386c9"), "shallow": Color("#5fd0f2")}), Vector3(0, -1.2, -6))
+	var water := Gfx.box(_decor_root, Vector3(40, 0.2, 10), Shaders.material(Shaders.WATER, {"deep": Color("#1386c9"), "shallow": Color("#5fd0f2")}), Vector3(0, -1.2, -6))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Gfx.box(_world, Vector3(40, 0.6, 3), Gfx.mat("#f3dca4", 0.9), Vector3(0, -1.1, -1.5))
+	Gfx.box(_decor_root, Vector3(40, 0.6, 3), Gfx.mat("#f3dca4", 0.9), Vector3(0, -1.1, -1.5))
+	Gfx.box(_decor_root, Vector3(40, 10, 1), Gfx.mat("#f3dca4", 0.9), Vector3(0, -6.4, -0.6))
+	for k in 8:
+		var sx := r.randf_range(0.8, 3.8) * (1 if k % 2 else -1)
+		var col := Color.from_hsv(r.randf_range(0.0, 0.1), 0.6, 1.0)
+		Gfx.puffy(_decor_root, Gfx.star_pts(r.randf_range(0.16, 0.24), 0.5), 0.06, Gfx.mat(col, 0.7), Vector3(sx, r.randf_range(-6.5, -2.0), -0.05), Vector3(0, 0, r.randf() * 72))
 	for x in [-4.2, 4.4]:
 		_palm(Vector3(x, -0.8, -2.5), r)
 	# Meadow, volcano, snow and space bands: things on both sides of the trail.
@@ -198,27 +232,27 @@ func _decor() -> void:
 		var y := r.randf_range(band * 0.9, band * 1.9)
 		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
 		if i < 5:
-			Scenery.tree(_world, Vector3(x, y, -3.5), r.randf_range(1.2, 1.8), i)
+			Scenery.tree(_decor_root, Vector3(x, y, -3.5), r.randf_range(1.2, 1.8), i)
 		else:
-			Scenery.flower(_world, Vector3(x * 0.7, y, -1.5), Color.from_hsv(r.randf(), 0.6, 1.0), 2.0)
+			Scenery.flower(_decor_root, Vector3(x * 0.7, y, -1.5), Color.from_hsv(r.randf(), 0.6, 1.0), 2.0)
 	for i in 6:
 		var y := r.randf_range(band * 2.0, band * 2.9)
 		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
-		Gfx.cyl(_world, 0.3, 1.2, 1.4, Gfx.mat("#6b3a30", 0.9), Vector3(x, y, -4), Vector3.ZERO, 12)
-		Gfx.cyl(_world, 0.28, 0.28, 0.06, Gfx.glow("#ff6a1a", 3.0), Vector3(x, y + 0.72, -4), Vector3.ZERO, 12)
+		Gfx.cyl(_decor_root, 0.3, 1.2, 1.4, Gfx.mat("#6b3a30", 0.9), Vector3(x, y, -4), Vector3.ZERO, 12)
+		Gfx.cyl(_decor_root, 0.28, 0.28, 0.06, Gfx.glow("#ff6a1a", 3.0), Vector3(x, y + 0.72, -4), Vector3.ZERO, 12)
 	for i in 8:
 		var y := r.randf_range(band * 3.0, band * 3.9)
 		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
-		Scenery.pine(_world, Vector3(x, y - 0.6, -3.5), r.randf_range(1.2, 1.9), Color("#2f7a6a"), true)
-	var planet := Gfx.sphere(_world, 1.6, Gfx.mat("#ff9a6b", 0.7), Vector3(-4.5, band * 4.6, -6), Vector3.ONE, Vector3.ZERO, 32)
-	Gfx.torus(_world, 2.0, 2.8, Gfx.mat(Color(1.0, 0.85, 0.7, 0.8), 0.6), planet.position, Vector3(70, 0, 15), Vector3(1, 0.05, 1))
-	Gfx.sphere(_world, 0.7, Gfx.mat("#cfd8ff", 0.8), Vector3(4.6, band * 4.3, -5), Vector3.ONE, Vector3.ZERO, 24)
+		Scenery.pine(_decor_root, Vector3(x, y - 0.6, -3.5), r.randf_range(1.2, 1.9), Color("#2f7a6a"), true)
+	var planet := Gfx.sphere(_decor_root, 1.0, Gfx.mat("#ff9a6b", 0.7), Vector3(-4.6, band * 4.9 + 1.0, -6), Vector3.ONE, Vector3.ZERO, 32)
+	Gfx.torus(_decor_root, 1.3, 1.8, Gfx.mat(Color(1.0, 0.85, 0.7, 0.8), 0.6), planet.position, Vector3(70, 0, 15), Vector3(1, 0.05, 1))
+	Gfx.sphere(_decor_root, 0.7, Gfx.mat("#cfd8ff", 0.8), Vector3(4.6, band * 4.3, -5), Vector3.ONE, Vector3.ZERO, 24)
 	for i in 6:
-		Scenery.cloud(_world, Vector3(r.randf_range(-6, 6), r.randf_range(band * 0.6, band * 3.6), -7), r.randf_range(0.8, 1.4), i)
+		Scenery.cloud(_decor_root, Vector3(r.randf_range(-6, 6), r.randf_range(band * 0.6, band * 3.6), -7), r.randf_range(0.8, 1.4), i)
 
 
 func _palm(pos: Vector3, r: RandomNumberGenerator) -> void:
-	var n := Gfx.node(_world, pos)
+	var n := Gfx.node(_decor_root, pos)
 	Gfx.tube(n, [Vector3.ZERO, Vector3(0.2, 1.0, 0), Vector3(0.5, 2.0, 0)], [0.14, 0.11, 0.08], Gfx.mat("#a8753d", 0.9), 8, 4)
 	for k in 6:
 		var a := TAU * k / 6.0
@@ -257,18 +291,28 @@ func build() -> void:
 			seg.add_child(b)
 			_seg_btns[o] = b
 		v.add_child(seg)
+	# Drag anywhere (also over the title) to look up and down the trail.
 	var touch := Control.new()
-	touch.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	touch.set_anchors_preset(Control.PRESET_FULL_RECT)
 	touch.mouse_filter = Control.MOUSE_FILTER_STOP
 	touch.gui_input.connect(_on_input)
-	v.add_child(touch)
+	add_child(touch)
+	move_child(touch, 0)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# "Tu es ici" follows the player on screen (crisp 2D text instead of 3D text).
+	_here = PanelContainer.new()
+	_here.add_theme_stylebox_override("panel", UI.pill_style(UI.PINK))
+	var hl := UI.label("Tu es ici", 26, Color.WHITE, 700)
+	_here.add_child(hl)
+	_here.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_here)
+	move_child(_here, 1)
 
 
 func _set_op(o: String) -> void:
 	_op = o
 	for k in _seg_btns:
-		_seg_btns[k].set_color(UI.PURPLE if k == o else Color(1, 1, 1, 0.95))
-		_seg_btns[k]._label.label_settings.font_color = Color.WHITE if k == o else UI.INK
+		_seg_btns[k].set_style(UI.PURPLE if k == o else Color(1, 1, 1, 0.96), Color.WHITE if k == o else UI.INK)
 	var tot := Progress.op_stats(profile(), o)
 	_total.text = "%d/%d" % [tot.mastered, tot.total]
 	_build_world()
@@ -278,7 +322,7 @@ func _on_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		var k := 0.018
 		_scroll_v = e.relative.y * k
-		_scroll = clampf(_scroll + e.relative.y * k, 0.0, _max_y)
+		_scroll = clampf(_scroll + e.relative.y * k, _min_y, _max_y)
 		_moved += e.relative.length()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -287,7 +331,7 @@ func _on_input(e: InputEvent) -> void:
 		elif _moved < 12.0:
 			_tap(get_viewport().get_mouse_position())
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		_scroll = clampf(_scroll + (0.6 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -0.6), 0.0, _max_y)
+		_scroll = clampf(_scroll + (0.6 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -0.6), _min_y, _max_y)
 
 
 func _tap(pos: Vector2) -> void:
@@ -302,15 +346,36 @@ func _tap(pos: Vector2) -> void:
 			return
 
 
+## How far the camera may go: the first stop low on the screen at the bottom, the treasure
+## a third from the top at the top (depends on the screen's shape).
+func _limits() -> void:
+	var aspect := 2.2
+	if is_inside_tree():
+		var vs := get_viewport().get_visible_rect().size
+		if vs.x > 0:
+			aspect = vs.y / vs.x
+	var hh := CAM_Z * tan(deg_to_rad(CAM_FOV / 2.0)) * aspect
+	var c0 := 2.0 - CAM_Z * tan(deg_to_rad(3.0))
+	_min_y = _node_pos(0).y + 0.5 * hh - c0
+	_max_y = maxf(_min_y, _top_y - 0.3 * hh - c0)
+
+
 func _process(delta: float) -> void:
 	if _cam == null:
 		return
+	_limits()
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		_scroll = clampf(_scroll + _scroll_v, 0.0, _max_y)
+		_scroll = clampf(_scroll + _scroll_v, _min_y, _max_y)
 		_scroll_v = lerpf(_scroll_v, 0.0, 0.08)
 	var y := _scroll
-	_cam.position = _cam.position.lerp(Vector3(0, y + 2.0, 9.5), minf(1.0, delta * 10.0))
-	_cam.rotation = Vector3(deg_to_rad(-4), 0, 0)
+	_cam.position = _cam.position.lerp(Vector3(0, y + 2.0, CAM_Z), minf(1.0, delta * 10.0))
+	_cam.rotation = Vector3(deg_to_rad(-3), 0, 0)
+	if is_instance_valid(_here) and is_instance_valid(_avatar):
+		var wp := _avatar.global_position + Vector3(0, 1.25, 0)
+		var behind := _cam.is_position_behind(wp)
+		var sp := _cam.unproject_position(wp)
+		_here.visible = not behind and sp.y > 240 and sp.y < size.y - 40
+		_here.position = sp - Vector2(_here.size.x / 2, _here.size.y)
 
 
 # ------------------------------------------------------------------ details sheet
@@ -430,3 +495,20 @@ func on_back() -> void:
 		_sheet.queue_free()
 		return
 	main.go("home")
+
+
+func dev_action(key: String, val: String) -> void:
+	if key == "stop":
+		_open(_stops[int(val)])
+	elif key == "op":
+		_set_op(val)
+	elif key == "top":
+		_scroll = _max_y
+		_cam.position.y = _max_y + 2.0
+	elif key == "bottom":
+		_scroll = _min_y
+		_cam.position.y = _min_y + 2.0
+	elif key == "y":
+		_scroll = float(val)
+		_cam.position.y = _scroll + 2.0
+

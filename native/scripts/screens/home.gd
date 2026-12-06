@@ -59,7 +59,7 @@ func build() -> void:
 	mute.depth = 6
 	mute.pressed.connect(func():
 		Store.set_muted(not Store.is_muted())
-		mute._icon.text = UI.icon_char("volume_off" if Store.is_muted() else "volume_up"))
+		mute.set_icon("volume_off" if Store.is_muted() else "volume_up"))
 	top.add_child(mute)
 	top.add_child(UI.currency(p))
 	v.add_child(top)
@@ -68,7 +68,7 @@ func build() -> void:
 	var hv := UI.vbox(6)
 	hv.add_child(UI.label("Salut %s !" % p.name, 46, UI.INK, 700))
 	var due := Progress.due_facts(p, Store.enabled_ops(p), Clock.now_ms()).size()
-	hv.add_child(UI.label("%d calcul%s à revoir aujourd'hui" % [due, "s" if due > 1 else ""] if due > 0 else "Prêt·e pour de nouveaux calculs ?", 26, Color(UI.INK, 0.65), 600))
+	hv.add_child(UI.label("%d calcul%s à revoir aujourd'hui" % [due, "s" if due > 1 else ""] if due > 0 else "On apprend de nouveaux calculs ?", 26, Color(UI.INK, 0.65), 600))
 	for o in Store.enabled_ops(p):
 		var st := Progress.op_stats(p, o)
 		var row := UI.hbox(12)
@@ -95,7 +95,8 @@ func build() -> void:
 	_menu = UI.vbox(16)
 	if Daily.can_play_today(p):
 		var play := CandyButton.make("Jouer", UI.GREEN, "play_arrow", 58)
-		play.subtitle = "encore %s aujourd'hui" % Daily.games_label(Daily.games_left(p))
+		var left := Daily.games_left(p)
+		play.subtitle = "sans limite aujourd'hui" if left < 0 else "encore %s aujourd'hui" % Daily.games_label(left)
 		play.padding = Vector2(40, 16)
 		play.pressed.connect(func(): _set_choosing(true))
 		_menu.add_child(play)
@@ -106,7 +107,7 @@ func build() -> void:
 		th.add_child(UI.icon("bedtime", 64, UI.PURPLE))
 		var tv := UI.vbox(2)
 		tv.add_child(UI.label("À demain !", 36, UI.INK, 700))
-		var para := UI.para("Tu as joué tes %s aujourd'hui. Bravo ! Tu peux encore regarder ton chemin et ta maison." % Daily.games_label(Daily.GAMES_PER_DAY), 22)
+		var para := UI.para("Tu as joué tes %s aujourd'hui. Bravo ! Ton chemin, ta maison et la boutique restent ouverts." % Daily.games_label(Daily.GAMES_PER_DAY), 22)
 		para.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.add_child(para)
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -198,3 +199,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _avatar:
 		_avatar.rotation.y = sin(_t * 0.4) * 0.25
+
+
+func dev_action(key: String, val: String) -> void:
+	if key == "choose":
+		_set_choosing(true)

@@ -104,7 +104,7 @@ func build() -> void:
 	# Bottom: answer and keypad on a glass panel.
 	var bottom := PanelContainer.new()
 	var bs := UI.card_style(true, 48)
-	bs.bg_color = Color(1, 1, 1, 0.42)
+	bs.bg_color = Color(1, 1, 1, 0.78)
 	bs.corner_radius_bottom_left = 0
 	bs.corner_radius_bottom_right = 0
 	bs.content_margin_top = 18
@@ -408,6 +408,7 @@ func _flush_played() -> void:
 
 
 func _exit_tree() -> void:
+	super()
 	_flush_played()
 	if not done and plog:
 		plog.end({"reason": "quit", "activeMs": roundi(active_ms), "skill1": skill, "served": session.served})
@@ -581,6 +582,9 @@ func _show_summary() -> void:
 		if Progress.unlocked_tables(p, ops[i]).size() > unlocked_at_start[i]:
 			newly = true
 	var day_over := not Daily.can_play_today(p)
+	# The keypad steps aside: the results card is alone on screen.
+	var bottom := _keypad.get_parent().get_parent() as Control
+	bottom.create_tween().tween_property(bottom, "modulate:a", 0.0, 0.25)
 	var c := UI.card()
 	c.custom_minimum_size.x = 600
 	var v := UI.vbox(16)
@@ -588,7 +592,7 @@ func _show_summary() -> void:
 	pic.custom_minimum_size = Vector2(200, 200)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	Portrait.request("avatar", p.avatar, 256, func(tex): if is_instance_valid(pic): pic.texture = tex)
+	Portrait.request("avatar", p.avatar, 256, pic.set_texture)
 	v.add_child(UI.center(pic))
 	var t := UI.label("Bravo %s !" % p.name, 50, UI.INK, 700)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -614,8 +618,9 @@ func _show_summary() -> void:
 		u.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(u)
 	if stats.mastered.size():
-		var names: Array = stats.mastered.map(func(f): return "%s = %d" % [f.text, f.answer])
-		var m := UI.para("Maîtrisés : " + ", ".join(names), 24, UI.GREEN.darkened(0.2))
+		var names: Array = stats.mastered.slice(0, 6).map(func(f): return "%s = %d" % [f.text, f.answer])
+		var more_m: int = stats.mastered.size() - names.size()
+		var m := UI.para("Maîtrisés : " + ", ".join(names) + (" et %d autre%s" % [more_m, "s" if more_m > 1 else ""] if more_m > 0 else ""), 24, UI.GREEN.darkened(0.2))
 		m.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(m)
 	if stats.missed.size():
@@ -624,11 +629,17 @@ func _show_summary() -> void:
 		chips.alignment = FlowContainer.ALIGNMENT_CENTER
 		chips.add_theme_constant_override("h_separation", 8)
 		chips.add_theme_constant_override("v_separation", 8)
-		for f in stats.missed:
+		# At most 8 chips, so the card always fits on the screen.
+		for f in stats.missed.slice(0, 8):
 			var pc := PanelContainer.new()
 			pc.add_theme_stylebox_override("panel", UI.pill_style(Color("#fff1e6")))
 			pc.add_child(UI.label("%s = %d" % [f.text, f.answer], 26, Color("#c2410c"), 700))
 			chips.add_child(pc)
+		if stats.missed.size() > 8:
+			var more := PanelContainer.new()
+			more.add_theme_stylebox_override("panel", UI.pill_style(Color("#f2f4f8")))
+			more.add_child(UI.label("+%d" % (stats.missed.size() - 8), 26, Color(UI.INK, 0.6), 700))
+			chips.add_child(more)
 		v.add_child(chips)
 	if day_over:
 		var bye := CandyButton.make("À demain !", UI.PURPLE, "waving_hand", 40)
@@ -645,7 +656,7 @@ func _show_summary() -> void:
 		back.pressed.connect(func(): main.go("home"))
 		v.add_child(back)
 	c.add_child(v)
-	_overlay = UI.overlay(c, 0.3)
+	_overlay = UI.overlay(c, 0.4)
 	add_child(_overlay)
 	UI.pop_in(c)
 
@@ -674,3 +685,31 @@ func _stat(big: String, small: String, glyph: String) -> Control:
 	v.add_child(s)
 	pc.add_child(v)
 	return pc
+
+
+func dev_action(key: String, val: String) -> void:
+	if key == "pause":
+		await get_tree().create_timer(1.5).timeout
+		_set_pause(true)
+	elif key == "wrong":
+		await get_tree().create_timer(2.0).timeout
+		typed = "99"
+		_show_typed()
+		_wrong_input()
+	elif key == "typed":
+		await get_tree().create_timer(2.0).timeout
+		typed = val
+		_show_typed()
+	elif key == "summary":
+		await get_tree().create_timer(1.0).timeout
+		done = true
+		for b in bubbles:
+			if b.node: b.node.queue_free()
+		bubbles.clear()
+		stats.points = 23
+		stats.coins = 23
+		stats.bricks = 4
+		var all: Array = Facts.all_of(ops[0])
+		stats.mastered = [all[3], all[4]]
+		stats.missed = all.slice(10, 10 + int(val if val != "" else "6"))
+		_show_summary()

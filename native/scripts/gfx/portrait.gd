@@ -32,32 +32,47 @@ func _ready() -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_CLEAR_COLOR
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#cfe6ff")
-	e.ambient_light_energy = 0.9
+	# A soft sky for reflections (metal, glass), though the background stays transparent.
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("#8cc8ff")
+	sm.sky_horizon_color = Color("#eaf6ff")
+	sm.ground_bottom_color = Color("#6d7f99")
+	sm.ground_horizon_color = Color("#d6e6f5")
+	sky.sky_material = sm
+	# Computed in full every time a picture is taken (a sky that is still being computed
+	# leaves seams in the lighting of the first pictures).
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_energy = 0.65
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_white = 6.0
 	e.glow_enabled = true
-	e.glow_intensity = 0.5
+	e.glow_intensity = 0.4
 	we.environment = e
 	_vp.add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35, 30, 0)
-	sun.light_energy = 1.5
+	sun.rotation_degrees = Vector3(-38, 28, 0)
+	sun.light_energy = 1.35
+	sun.light_color = Color("#fff4e6")
 	_vp.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-10, -140, 0)
-	fill.light_energy = 0.6
+	fill.light_energy = 0.7
 	fill.light_color = Color("#bcd7ff")
 	_vp.add_child(fill)
 	_cam = Camera3D.new()
-	_cam.fov = 30
+	_cam.fov = 28
 	_vp.add_child(_cam)
 	_holder = Node3D.new()
 	_vp.add_child(_holder)
 
 
-## kind: "avatar" (data: avatar dict), "item" (data: {slot, id, color}).
-## cb receives a Texture2D.
+## kind: "avatar" (data: avatar dict), "item" (data: {slot, id}), "bubble" (data: {theme}).
+## cb receives a Texture2D. Pass a method of the node that shows the picture (for instance
+## texture_rect.set_texture): if that node is gone by then, the job is simply skipped.
 static func request(kind: String, data: Dictionary, size: int, cb: Callable) -> void:
 	var key := "%s|%s|%d" % [kind, JSON.stringify(data), size]
 	if _cache.has(key):
@@ -68,7 +83,12 @@ static func request(kind: String, data: Dictionary, size: int, cb: Callable) -> 
 
 
 func _pump() -> void:
-	if _busy or _queue.is_empty() or not is_inside_tree():
+	if _busy or not is_inside_tree():
+		return
+	# Jobs for pictures that are no longer on screen are dropped.
+	while not _queue.is_empty() and not (_queue[0].cb as Callable).is_valid():
+		_queue.pop_front()
+	if _queue.is_empty():
 		return
 	_busy = true
 	var job: Dictionary = _queue.pop_front()
@@ -77,11 +97,49 @@ func _pump() -> void:
 		_busy = false
 		_pump.call_deferred()
 		return
+	var tex: Texture2D = null
+	for attempt in 3:
+		_stage(job)
+		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		for i in 2 + attempt:
+			await RenderingServer.frame_post_draw
+		var img := _vp.get_texture().get_image()
+		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if img and not _blank(img):
+			tex = ImageTexture.create_from_image(img)
+			break
+	if tex:
+		_cache[job.key] = tex
+		_deliver(job, tex)
+	_busy = false
+	_pump.call_deferred()
+
+
+## True when nothing was drawn (fully transparent, or one flat colour).
+func _blank(img: Image) -> bool:
+	var w := img.get_width()
+	var h := img.get_height()
+	var first := img.get_pixel(w / 2, h / 2)
+	var seen_alpha := false
+	var differs := false
+	for y in range(h / 8, h, h / 8):
+		for x in range(w / 8, w, w / 8):
+			var c := img.get_pixel(x, y)
+			if c.a > 0.05:
+				seen_alpha = true
+			if not c.is_equal_approx(first):
+				differs = true
+	return not seen_alpha or not differs
+
+
+func _stage(job: Dictionary) -> void:
 	for c in _holder.get_children():
+		_holder.remove_child(c)
 		c.free()
 	_vp.size = Vector2i(job.size, job.size)
 	var target := Vector3(0, 0.62, 0)
 	var dist := 3.4
+	var tilt := 0.15
 	if job.kind == "bubble":
 		var b := Bubble3D.new(job.data.theme, 195)
 		b.set_fact("", 0, false)
@@ -96,54 +154,33 @@ func _pump() -> void:
 		var a := Avatar3D.new(job.data)
 		a.set_process(false)
 		_holder.add_child(a)
-		a.rotation_degrees.y = -12
-		if job.data.get("pet") != null:
-			target = Vector3(-0.25, 0.6, 0)
-			dist = 4.0
-		if job.data.get("back") in ["angel", "dragonwings", "phoenix"]:
-			dist += 0.4
+		a.rotation_degrees.y = -14
+		var box := _aabb(a)
+		target = box.get_center() + Vector3(0, 0.02, 0)
+		dist = maxf(box.size.y, box.size.x * 0.95) * 2.15 + 0.3
 	else:
 		var d: Dictionary = job.data
-		if d.slot in ["head", "face", "back"]:
-			var av := {"color": d.get("color", "#ff8fab"), "head": null, "face": null}
-			av[d.slot] = d.id
-			var a2 := Avatar3D.new(av)
-			a2.set_process(false)
-			_holder.add_child(a2)
-			if d.slot == "back":
-				a2.rotation_degrees.y = 160
-				target = Vector3(0, 0.65, 0)
-				dist = 3.6
-			elif d.slot == "head":
-				target = Vector3(0, 1.0, 0)
-				dist = 2.6
-				a2.rotation_degrees.y = -15
-			else:
-				target = Vector3(0, 0.62, 0)
-				dist = 1.7
-				a2.rotation_degrees.y = -12
-		else:
-			var it := ItemArt.build(d.slot, d.id)
-			_holder.add_child(it)
-			var aabb := _aabb(it)
-			target = aabb.get_center()
-			dist = maxf(aabb.size.length() * 2.1, 0.9)
-			it.rotation_degrees.y = -25 if d.slot == "pet" else 0
-			if d.slot == "hand":
-				it.rotation_degrees = Vector3(0, -20, -25)
-				aabb = _aabb(it)
-				target = aabb.get_center()
-	_cam.position = target + Vector3(0, 0.15, dist)
+		var it := ItemArt.build(d.slot, d.id, Color(str(d.get("color", "#ff8fab"))))
+		it.set_process(false)
+		_holder.add_child(it)
+		match d.slot:
+			"head":
+				it.rotation_degrees = Vector3(12, -28, 0)
+			"face":
+				it.rotation_degrees = Vector3(4, -24, 0)
+			"hand":
+				it.rotation_degrees = Vector3(0, -25, -22)
+			"back":
+				it.rotation_degrees = Vector3(8, 155, 0)
+			"pet":
+				it.rotation_degrees = Vector3(0, -28, 0)
+		var box := _aabb(it)
+		target = box.get_center()
+		var span := maxf(box.size.y, maxf(box.size.x, box.size.z) * 0.9)
+		dist = span / (2.0 * tan(deg_to_rad(_cam.fov * 0.5))) * 1.22 + box.size.z * 0.5
+		tilt = 0.08
+	_cam.position = target + Vector3(0, dist * tilt, dist)
 	_cam.look_at(target)
-	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
-	var img := _vp.get_texture().get_image()
-	var tex := ImageTexture.create_from_image(img)
-	_cache[job.key] = tex
-	_deliver(job, tex)
-	_busy = false
-	_pump.call_deferred()
 
 
 func _deliver(job: Dictionary, tex: Texture2D) -> void:
@@ -156,6 +193,8 @@ func _aabb(n: Node3D) -> AABB:
 	var first := true
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.name == "Shadow":
+			continue
 		var b := mi.global_transform * mi.get_aabb()
 		if first:
 			out = b
