@@ -241,7 +241,8 @@ func _build() -> void:
 	fa.basis = Basis()
 	_anchors.face = fa
 	_anchors.hand = Gfx.node(_arm_r, Vector3(0.08, -0.08, 0.08))
-	_anchors.back = Gfx.node(_squash, BACK - Vector3(0, 0.08, 0), Vector3(0, 180, 0))
+	# Back items are modelled facing -z (away from the body), so no turn here.
+	_anchors.back = Gfx.node(_squash, BACK - Vector3(0, 0.08, 0))
 	_anchors.pet = Gfx.node(self, PET)
 	for slot in ["back", "head", "face", "hand", "pet"]:
 		var id = avatar.get(slot)
@@ -320,6 +321,11 @@ func _process(delta: float) -> void:
 	else:
 		_arm_r.rotation.z = lerpf(_arm_r.rotation.z, 0.12 + 0.12 * sin(_t * 1.9), 0.12)
 		_arm_l.rotation.z = lerpf(_arm_l.rotation.z, -0.12 - 0.12 * sin(_t * 1.9 + 1.0), 0.12)
+	# What the hand holds stays upright (leaning a little outwards) when the arm goes up,
+	# instead of turning with the arm into the body.
+	var hand: Node3D = _anchors.get("hand")
+	if hand:
+		hand.rotation.z = -_arm_r.rotation.z * 1.1
 	if _jump > 0.0:
 		_jump = maxf(0.0, _jump - delta * 1.5)
 		var k2 := 1.0 - _jump
@@ -375,14 +381,15 @@ func _process(delta: float) -> void:
 		var it := back.get_child(0)
 		for w in it.get_children():
 			var nm := str(w.name)
+			# Wing tips swept backwards (-z), flapping.
 			if nm == "WingL":
-				w.rotation.y = deg_to_rad(15) + sin(_t * 3.0) * 0.25
-			elif nm == "WingR":
 				w.rotation.y = deg_to_rad(-15) - sin(_t * 3.0) * 0.25
+			elif nm == "WingR":
+				w.rotation.y = deg_to_rad(15) + sin(_t * 3.0) * 0.25
 			elif nm == "FlapL":
-				w.rotation.y = deg_to_rad(20) + sin(_t * 22.0) * 0.35
-			elif nm == "FlapR":
 				w.rotation.y = deg_to_rad(-20) - sin(_t * 22.0) * 0.35
+			elif nm == "FlapR":
+				w.rotation.y = deg_to_rad(20) + sin(_t * 22.0) * 0.35
 			elif nm == "Cape":
 				w.rotation.x = deg_to_rad(12) + sin(_t * 2.0) * 0.08
 			elif nm.begins_with("Flame"):

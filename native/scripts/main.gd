@@ -73,6 +73,9 @@ func _ready() -> void:
 			shotdir = a.substr(10)
 		elif a == "--timing":
 			Dev.timing = true
+		elif a.begins_with("--bake-thumbs="):
+			Portrait.bake_all(a.substr(14))
+			return
 		elif a.begins_with("--screen="):
 			start = a.substr(9)
 		elif a.begins_with("--profile="):
@@ -189,3 +192,24 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Store.save_now()
 		get_tree().quit()
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED]:
+		_release_touches.call_deferred()
+
+
+## Leaving the app with a finger on the screen (the home gesture starts at the bottom, on
+## the keypad) can lose the "finger up": the interface then sends every new touch to that
+## old button and nothing else answers. Lift every finger when leaving and coming back.
+func _release_touches() -> void:
+	var away := Vector2(-1000, -1000)
+	for i in 5:
+		var t := InputEventScreenTouch.new()
+		t.index = i
+		t.pressed = false
+		t.position = away
+		Input.parse_input_event(t)
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = false
+	mb.position = away
+	mb.global_position = away
+	Input.parse_input_event(mb)

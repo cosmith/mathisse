@@ -85,7 +85,7 @@ static func run_tour(main: Main, steps: Array, dir: String) -> void:
 			await tree.create_timer(wait).timeout
 			await RenderingServer.frame_post_draw
 			n += 1
-			var gname := "%02d_gallery_%s_%s.png" % [n, args.get("slot", ""), args.get("kind", "item")]
+			var gname := "%02d_gallery_%s_%s%s.png" % [n, args.get("slot", ""), args.get("kind", "item"), str(int(args.get("yaw", 0))) if args.has("yaw") else ""]
 			main.get_viewport().get_texture().get_image().save_png(dir.path_join(gname))
 			print("SHOT ", gname)
 			continue
@@ -134,6 +134,8 @@ static func _gallery(main: Main, args: Dictionary) -> void:
 		if kind == "wear":
 			var av := {"color": args.get("color", "#ff8fab"), "head": null, "face": null}
 			av[it.slot] = it.id
+			if args.has("yaw"):
+				av["_yaw"] = float(args.yaw)
 			Portrait.request("avatar", av, size, pic.set_texture)
 		else:
 			Portrait.request("item", {"slot": it.slot, "id": it.id}, size, pic.set_texture)

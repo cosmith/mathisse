@@ -114,6 +114,7 @@ func build() -> void:
 				b._icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER)
 		else:
 			var pic := TextureRect.new()
+			pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			pic.custom_minimum_size = Vector2(52, 52)
 			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -251,6 +252,7 @@ func _item_tile(it: Dictionary) -> Control:
 	v.offset_top = 8
 	v.offset_bottom = -14
 	var pic := TextureRect.new()
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	pic.custom_minimum_size = Vector2(130, 130)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

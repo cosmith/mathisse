@@ -17,6 +17,10 @@ var _chooser: Control
 var _choosing := false
 var _world_btns := {}
 var _t := 0.0
+var _top_ui: Array[Control] = [] # the cards above the free space where the character shows
+var _cam_pos := Vector3.ZERO
+var _cam_off := 0.0
+var _cam_ready := false
 
 
 func make_stage() -> Node3D:
@@ -24,6 +28,8 @@ func make_stage() -> Node3D:
 	root.add_child(Env.make("lobby"))
 	Scenery.lobby(root, 4.4)
 	_cam = Gfx.camera(root, 40, Vector3(0, 2, 6), Vector3.ZERO)
+	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	_cam.fov = 30
 	_avatar = Avatar3D.new(Store.current().avatar)
 	_avatar.position = Vector3(0, 0, 0.6)
 	root.add_child(_avatar)
@@ -31,17 +37,50 @@ func make_stage() -> Node3D:
 	return root
 
 
-func _place_camera(choosing: bool) -> void:
-	var target_pos := Vector3(0, 1.7, 4.6) if not choosing else Vector3(0, 2.0, 4.6)
-	var look := Vector3(0, 0.45, 0.0) if not choosing else Vector3(0, -1.3, 0.0)
-	if _cam.is_inside_tree():
-		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		var from := _cam.global_transform
-		var to := Transform3D(Basis(), target_pos).looking_at(look)
-		tw.tween_method(func(k: float): _cam.global_transform = from.interpolate_with(to, k), 0.0, 1.0, 0.6)
-	else:
-		_cam.position = target_pos
-		_cam.look_at_from_position(target_pos, look)
+## The camera follows the free space between the cards (see _frame), so nothing to do here
+## but start from a sensible place.
+func _place_camera(_choosing: bool) -> void:
+	if not _cam.is_inside_tree():
+		_cam.position = Vector3(0, 1.7, 5.0)
+		_cam.look_at_from_position(_cam.position, Vector3(0, 0.5, 0.6))
+
+
+## Keeps the whole character (and its pet) in the space left between the top cards and the
+## menu or the chooser, whatever the phone's shape: on a tall phone the chooser no longer
+## crops the character.
+func _frame(delta: float) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var top := 0.0
+	for c in _top_ui:
+		if is_instance_valid(c) and c.is_visible_in_tree():
+			top = maxf(top, c.get_global_rect().end.y)
+	var below: Control = _chooser if _choosing else _menu
+	if below == null or not below.is_visible_in_tree():
+		return
+	var bottom := below.get_global_rect().position.y
+	var h := bottom - top
+	if h < 80:
+		return
+	var center := Vector3(0, 0.62, 0.6)
+	var radius := 0.82
+	if _avatar.avatar.get("pet"):
+		center.x -= 0.4
+		radius = 1.08
+	var t := tan(deg_to_rad(_cam.fov) / 2.0)
+	var d := radius * vp.y / (t * 0.82 * minf(h, vp.x))
+	var dir := Vector3(0, 0.3, 1).normalized()
+	var pos := center + dir * d
+	var yc := (top + bottom) / 2.0
+	var off := -(vp.y / 2.0 - yc) / (vp.y / 2.0) * d * t
+	if not _cam_ready:
+		_cam_pos = pos
+		_cam_off = off
+		_cam_ready = true
+	var k := minf(1.0, delta * 6.0)
+	_cam_pos = _cam_pos.lerp(pos, k)
+	_cam_off = lerpf(_cam_off, off, k)
+	_cam.look_at_from_position(_cam_pos, _cam_pos - dir)
+	_cam.v_offset = _cam_off
 
 
 func build() -> void:
@@ -65,6 +104,8 @@ func build() -> void:
 	v.add_child(top)
 	# Hello card.
 	var hero := UI.card(true, 36)
+	_top_ui.append(top)
+	_top_ui.append(hero)
 	var hv := UI.vbox(6)
 	hv.add_child(UI.label("Salut %s !" % p.name, 46, UI.INK, 700))
 	var due := Progress.due_facts(p, Store.enabled_ops(p), Clock.now_ms()).size()
@@ -85,6 +126,7 @@ func build() -> void:
 	if int(p.get("starBonus", 0)) > 0:
 		var bonus := CandyButton.make("Les étoiles sont devenues des pièces : +%d !" % int(p.starBonus), UI.ORANGE, "redeem", 24)
 		bonus.radius = 30
+		_top_ui.append(bonus)
 		bonus.pressed.connect(func():
 			p.erase("starBonus")
 			Store.save()
@@ -199,6 +241,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _avatar:
 		_avatar.rotation.y = sin(_t * 0.4) * 0.25
+		_frame(delta)
 
 
 func dev_action(key: String, val: String) -> void:

@@ -52,7 +52,7 @@ static func _ring_pts(r: float, n: int) -> Array:
 static func _head(n: Node3D, id: String, body: Color) -> void:
 	match id:
 		"flower":
-			var f := Gfx.node(n, Vector3(0.2, -0.06, 0.08), Vector3(-15, 20, -30))
+			var f := Gfx.node(n, Vector3(0.25, 0.04, 0.12), Vector3(-15, 25, -35))
 			for i in 5:
 				var a := TAU * i / 5.0
 				Gfx.puffy(f, Gfx.circle_pts(0.07, 16), 0.04, M("#ff7eb6", 0.55), Vector3(cos(a) * 0.075, sin(a) * 0.075, 0), Vector3.ZERO, Vector3(1, 1.25, 1))
@@ -60,12 +60,16 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 			Gfx.puffy(f, _leaf_pts(0.12), 0.025, M("#5cc46b", 0.6), Vector3(-0.1, -0.08, -0.02), Vector3(0, 0, 130))
 		"catears":
 			for s in [-1, 1]:
-				var e := Gfx.node(n, Vector3(0.2 * s, -0.08, -0.02), Vector3(-5, 0, -22 * s))
+				var e := Gfx.node(n, Vector3(0.22 * s, 0.01, 0.0), Vector3(-5, 0, -24 * s), Vector3.ONE * 1.25)
 				Gfx.lathe(e, [Vector2(0.09, 0), Vector2(0.075, 0.07), Vector2(0.03, 0.15), Vector2(0.0, 0.17)], M("#3a3346", 0.7), Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 0.45), 4, 3).rotation_degrees.y = 45
 				Gfx.lathe(e, [Vector2(0.055, 0), Vector2(0.045, 0.05), Vector2(0.015, 0.11), Vector2(0.0, 0.12)], M("#ff9fc0", 0.7), Vector3(0, 0.01, 0.025), Vector3.ZERO, Vector3(1, 1, 0.3), 4, 3).rotation_degrees.y = 45
-			Gfx.tube(n, [Vector3(-0.3, -0.18, 0), Vector3(-0.15, -0.03, 0), Vector3(0.15, -0.03, 0), Vector3(0.3, -0.18, 0)], 0.022, M("#3a3346", 0.5))
+			var band := []
+			for i in 9:
+				var th := deg_to_rad(lerpf(-58.0, 58.0, i / 8.0))
+				band.append(Vector3(sin(th) * 0.515, cos(th) * 0.515 - 0.42, 0.0))
+			Gfx.tube(n, band, 0.022, M("#3a3346", 0.5))
 		"bow":
-			var b := Gfx.node(n, Vector3(0.17, -0.07, 0.06), Vector3(0, 10, -24))
+			var b := Gfx.node(n, Vector3(0.25, 0.04, 0.1), Vector3(0, 18, -30))
 			var red := M("#ff4d7d", 0.42)
 			for s in [-1, 1]:
 				var loop := PackedVector2Array([Vector2(0, 0.02), Vector2(0.06 * s, 0.09), Vector2(0.14 * s, 0.1), Vector2(0.17 * s, 0.03), Vector2(0.16 * s, -0.06), Vector2(0.1 * s, -0.08), Vector2(0, -0.02)])
@@ -110,11 +114,11 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				var a := randf() * TAU
 				Gfx.sphere(n, 0.02, M("#fff3e0", 1.0), Vector3(cos(a) * 0.06, 0.17 + sin(a) * 0.07, sin(a) * 0.06))
 		"flowercrown":
-			Gfx.torus(n, 0.3, 0.33, M("#5cae5a", 0.7), Vector3(0, -0.12, 0), Vector3(4, 0, 0), Vector3(1, 1.4, 0.95))
+			Gfx.torus(n, 0.285, 0.315, M("#5cae5a", 0.7), Vector3(0, 0.01, 0), Vector3(4, 0, 0), Vector3(1, 1.4, 0.95))
 			var cols := ["#ff7eb6", "#ffd23f", "#9ad0ff", "#ffffff", "#c79bff"]
 			for i in 9:
 				var a := TAU * i / 9.0 + 0.2
-				var f := Gfx.node(n, Vector3(cos(a) * 0.32, -0.1 + sin(i * 2.0) * 0.015, sin(a) * 0.3), Vector3(0, -rad_to_deg(a) + 90, 0))
+				var f := Gfx.node(n, Vector3(cos(a) * 0.305, 0.02 + sin(i * 2.0) * 0.015, sin(a) * 0.29), Vector3(0, -rad_to_deg(a) + 90, 0))
 				f.rotate_object_local(Vector3.RIGHT, deg_to_rad(-60))
 				for k in 5:
 					var b := TAU * k / 5.0
@@ -224,7 +228,7 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				plume.append(Vector3(0, 0.1 + sin(t * 2.6) * 0.22, 0.05 - t * 0.48))
 			Gfx.tube(n, plume, [0.04, 0.08, 0.09, 0.08, 0.06, 0.02], M("#e63946", 0.85))
 		"unicorn":
-			var horn := Gfx.node(n, Vector3(0, -0.12, 0.22), Vector3(25, 0, 0))
+			var horn := Gfx.node(n, Vector3(0, -0.02, 0.24), Vector3(30, 0, 0))
 			var pts := []
 			var radii := []
 			for i in 13:
@@ -232,7 +236,7 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				pts.append(Vector3(sin(t * 24.0) * 0.004, t * 0.42, 0))
 				radii.append(0.075 * (1.0 - t) * (0.92 + 0.08 * sin(t * 40.0)) + 0.004)
 			Gfx.tube(horn, pts, radii, Shaders.material(PEARL, {}), 16, 3)
-			Gfx.torus(n, 0.3, 0.33, M("#ffb3d9", 0.5), Vector3(0, -0.14, 0), Vector3(10, 0, 0), Vector3(1, 1.4, 0.95))
+			Gfx.torus(n, 0.285, 0.315, M("#ffb3d9", 0.5), Vector3(0, 0.0, 0), Vector3(10, 0, 0), Vector3(1, 1.4, 0.95))
 			for s in [-1, 1]:
 				Gfx.puffy(n, _leaf_pts(0.1), 0.03, M("#ffffff", 0.6), Vector3(0.2 * s, -0.1, 0.1), Vector3(0, 30 * s, -30 * s))
 			for i in 5:
@@ -261,7 +265,7 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 
 
 static func _crown(n: Node3D, metal: Material, gems: Array, diamond := false) -> void:
-	var c := Gfx.node(n, Vector3(0, -0.08, 0))
+	var c := Gfx.node(n, Vector3(0, -0.01, 0), Vector3.ZERO, Vector3.ONE * 1.06)
 	# A band with five rounded points, wrapped around the head.
 	var band := Gfx.lathe(c, [Vector2(0.27, 0.0), Vector2(0.275, 0.06), Vector2(0.27, 0.12)], metal, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 48, 1)
 	band.name = "Band"
@@ -552,7 +556,7 @@ static func _wing(parent: Node3D, outline: Array, mat: Material, side: int, pos:
 	var pts := Gfx.smooth_pts(outline, 6)
 	if side < 0:
 		pts = _mirror(pts)
-	var w := Gfx.puffy(parent, pts, thick, mat, pos, Vector3(0, -tilt * side, 0))
+	var w := Gfx.puffy(parent, pts, thick, mat, pos, Vector3(0, tilt * side, 0))
 	w.name = "WingL" if side < 0 else "WingR"
 	return w
 
@@ -581,7 +585,7 @@ static func _back(n: Node3D, id: String) -> void:
 		"cape":
 			var red := M("#e63946", 0.75)
 			var pts := Gfx.smooth_pts([Vector2(-0.26, 0.26), Vector2(0.26, 0.26), Vector2(0.44, -0.5), Vector2(0.28, -0.6), Vector2(0.12, -0.55), Vector2(0, -0.62), Vector2(-0.12, -0.55), Vector2(-0.28, -0.6), Vector2(-0.44, -0.5)], 5)
-			var c := Gfx.puffy(n, pts, 0.035, red, Vector3(0, -0.05, -0.08), Vector3(12, 0, 0))
+			var c := Gfx.puffy(n, pts, 0.035, red, Vector3(0, 0.0, -0.15), Vector3(12, 0, 0), Vector3(0.95, 0.82, 1))
 			c.name = "Cape"
 			Gfx.puffy(c, Gfx.star_pts(0.11), 0.03, GOLD(), Vector3(0, -0.1, -0.03), Vector3(0, 180, 0))
 			for s in [-1, 1]:

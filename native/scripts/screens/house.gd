@@ -131,9 +131,15 @@ func _build_next() -> void:
 	# Turn the camera to see the new part.
 	_yaw_v = 0.0
 	_fill_card()
+	# Swap the coins/bricks counters (replace_by would also move the old pills into the new
+	# counter, which showed them twice and pushed the screen wider than the phone).
 	var new_cur := UI.currency(p)
-	_cur.replace_by(new_cur)
+	var parent := _cur.get_parent()
+	var idx := _cur.get_index()
+	parent.remove_child(_cur)
 	_cur.queue_free()
+	parent.add_child(new_cur)
+	parent.move_child(new_cur, idx)
 	_cur = new_cur
 	if p.house >= Items.HOUSE_STAGES.size():
 		await get_tree().create_timer(0.8).timeout
@@ -185,3 +191,12 @@ func _process(delta: float) -> void:
 
 func on_back() -> void:
 	main.go("home")
+
+
+func dev_action(key: String, _val: String) -> void:
+	if key == "build":
+		var p := profile()
+		var n := int(p.house)
+		if n < Items.HOUSE_STAGES.size():
+			p.bricks = int(p.bricks) + int(Items.HOUSE_STAGES[n].cost) + 5
+		_build_next()

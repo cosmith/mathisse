@@ -5,6 +5,13 @@ extends Node
 
 static var _inst: Portrait
 static var _cache := {}
+## Shop items are drawn ahead of time (assets/thumbs, made with --bake-thumbs): opening the
+## shop renders nothing. Other pictures (players) are kept on disk once drawn.
+const BAKED_DIR := "res://assets/thumbs/"
+const DISK_DIR := "user://portraits/"
+## Change when the look of avatars or items changes, so pictures on disk are redrawn.
+const ART_VERSION := 5
+static var use_baked := true
 
 var _vp: SubViewport
 var _cam: Camera3D
@@ -78,8 +85,27 @@ static func request(kind: String, data: Dictionary, size: int, cb: Callable) -> 
 	if _cache.has(key):
 		cb.call(_cache[key])
 		return
+	if kind == "item" and use_baked:
+		var baked := BAKED_DIR + "%s.png" % str(data.get("id", ""))
+		if ResourceLoader.exists(baked):
+			var t: Texture2D = load(baked)
+			_cache[key] = t
+			cb.call(t)
+			return
+	var file := _disk_path(key)
+	if FileAccess.file_exists(file):
+		var img := Image.load_from_file(file)
+		if img and not img.is_empty():
+			var tex := ImageTexture.create_from_image(img)
+			_cache[key] = tex
+			cb.call(tex)
+			return
 	instance()._queue.append({"key": key, "kind": kind, "data": data, "size": size, "cb": cb})
 	instance()._pump.call_deferred()
+
+
+static func _disk_path(key: String) -> String:
+	return DISK_DIR + ("%d|%s" % [ART_VERSION, key]).md5_text() + ".png"
 
 
 func _pump() -> void:
@@ -107,12 +133,36 @@ func _pump() -> void:
 		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if img and not _blank(img):
 			tex = ImageTexture.create_from_image(img)
+			if job.get("save_to", "") != "":
+				img.save_png(job.save_to)
+			elif use_baked:
+				DirAccess.make_dir_recursive_absolute(DISK_DIR)
+				img.save_png(_disk_path(job.key))
 			break
 	if tex:
 		_cache[job.key] = tex
 		_deliver(job, tex)
 	_busy = false
 	_pump.call_deferred()
+
+
+## Draws every shop item into dir/<id>.png (development: --bake-thumbs=<dir>), then quits.
+static func bake_all(dir: String) -> void:
+	use_baked = false
+	DirAccess.make_dir_recursive_absolute(dir)
+	var p := instance()
+	var tree := Engine.get_main_loop() as SceneTree
+	await tree.process_frame
+	var left := [0]
+	for it in Items.ITEMS:
+		left[0] += 1
+		var path := dir.path_join("%s.png" % it.id)
+		p._queue.append({"key": "bake|" + it.id, "kind": "item", "data": {"slot": it.slot, "id": it.id}, "size": 256, "save_to": path, "cb": func(_t): left[0] -= 1})
+	p._pump.call_deferred()
+	while left[0] > 0:
+		await tree.process_frame
+	print("BAKED ", Items.ITEMS.size(), " thumbnails in ", dir)
+	tree.quit()
 
 
 ## True when nothing was drawn (fully transparent, or one flat colour).
@@ -151,10 +201,13 @@ func _stage(job: Dictionary) -> void:
 		if job.data.theme == "sky":
 			target = Vector3(0, -0.4, 0)
 	elif job.kind == "avatar":
-		var a := Avatar3D.new(job.data)
+		var ad: Dictionary = job.data.duplicate()
+		var yaw := float(ad.get("_yaw", -14.0))
+		ad.erase("_yaw")
+		var a := Avatar3D.new(ad)
 		a.set_process(false)
 		_holder.add_child(a)
-		a.rotation_degrees.y = -14
+		a.rotation_degrees.y = yaw
 		var box := _aabb(a)
 		target = box.get_center() + Vector3(0, 0.02, 0)
 		dist = maxf(box.size.y, box.size.x * 0.95) * 2.15 + 0.3

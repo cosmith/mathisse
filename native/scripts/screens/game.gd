@@ -4,7 +4,9 @@ extends Screen
 ## answer time, adaptive speed, relearning of misses, 1 coin per right answer, 1 brick every
 ## 5 right answers, 3 bricks per fact mastered, 90 seconds of active play per game.
 
-const KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"]
+## No OK key: an answer is checked as soon as it is typed (a right answer pops its bubble,
+## a wrong one shakes), so OK never did anything useful.
+const KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
 const NOUNS := {"sea": "bulles", "space": "astéroïdes", "sky": "ballons", "volcano": "boules de feu", "arctic": "cristaux"}
 const PLAY_ICON := {"sea": "replay", "space": "replay", "sky": "replay", "volcano": "replay", "arctic": "replay"}
 
@@ -53,7 +55,7 @@ func make_stage() -> Node3D:
 	wtheme = Store.theme()
 	world = GameWorld.make(wtheme)
 	mascot = Avatar3D.new(Store.current().avatar)
-	mascot.scale = Vector3.ONE * 0.75
+	mascot.scale = Vector3.ONE
 	world.add_child(mascot)
 	return world
 
@@ -128,30 +130,32 @@ func build() -> void:
 	_keypad.add_theme_constant_override("h_separation", 14)
 	_keypad.add_theme_constant_override("v_separation", 14)
 	for k in KEYS:
-		var col := UI.BLUE
-		var icon := ""
-		var txt: String = k
-		if k == "del":
-			col = Color("#ff8a5b")
-			icon = "backspace"
-			txt = ""
-		elif k == "ok":
-			col = UI.GREEN
-			txt = "OK"
-		var b := CandyButton.make(txt, col, icon, 52)
-		b.radius = 30
-		b.padding = Vector2(10, 8)
-		b.silent = true
-		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 96
-		b.button_down.connect(_press.bind(k))
-		_keypad.add_child(b)
+		_keypad.add_child(_key(k))
 	bv.add_child(_keypad)
+	# Last row: a wide 0 under 1-2, and erase under 3.
+	var last := UI.hbox(14)
+	var zero := _key("0")
+	zero.size_flags_stretch_ratio = 2.0
+	last.add_child(zero)
+	last.add_child(_key("del"))
+	bv.add_child(last)
 	bottom.add_child(bv)
 	root.add_child(bottom)
 	_field.resized.connect(_layout)
 	_layout.call_deferred()
+
+
+func _key(k: String) -> CandyButton:
+	var del := k == "del"
+	var b := CandyButton.make("" if del else k, Color("#ff8a5b") if del else UI.BLUE, "backspace" if del else "", 52)
+	b.radius = 30
+	b.padding = Vector2(10, 8)
+	b.silent = true
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 96
+	b.button_down.connect(_press.bind(k))
+	return b
 
 
 func _layout() -> void:
@@ -160,7 +164,9 @@ func _layout() -> void:
 	if r.size.y <= 0:
 		return
 	world.layout(r.position.y / vp.y, r.end.y / vp.y, vp.x / vp.y)
-	mascot.position = Vector3(-world.field_half_w * 0.6, 0.9, 2.5)
+	# Behind the gameplay plane (z = 0): the bubbles always pass in front of the mascot.
+	var mz := -1.5
+	mascot.position = Vector3(-world.field_half_w * (GameWorld.CAM_Z - mz) / GameWorld.CAM_Z * 0.58, 0.9, mz)
 	mascot.rotation_degrees.y = 25
 	_layout_done = true
 
@@ -415,8 +421,19 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
+	# Godot sends these while it walks the scene tree, and refuses add_child() during that
+	# walk: showing the pause card right here failed, and the game stayed paused with no
+	# card to continue. So the work is deferred to just after.
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_set_pause(true)
+		_set_pause.call_deferred(true)
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_ensure_pause_card.call_deferred()
+
+
+## Back in the app: a paused game must show its card, or nothing lets the child continue.
+func _ensure_pause_card() -> void:
+	if paused and not done and not is_instance_valid(_overlay):
+		_show_pause()
 
 
 func _set_pause(v: bool) -> void:
@@ -428,10 +445,13 @@ func _set_pause(v: bool) -> void:
 		_show_pause()
 	elif is_instance_valid(_overlay):
 		_overlay.queue_free()
+		_overlay = null
 	world.process_mode = Node.PROCESS_MODE_DISABLED if v else Node.PROCESS_MODE_INHERIT
 
 
 func _show_pause() -> void:
+	if is_instance_valid(_overlay):
+		return
 	var c := UI.card()
 	var v := UI.vbox(20)
 	var t := UI.label("Pause", 56, UI.INK, 700)
@@ -688,7 +708,49 @@ func _stat(big: String, small: String, glyph: String) -> Control:
 
 
 func dev_action(key: String, val: String) -> void:
-	if key == "pause":
+	if key == "stuck":
+		# A finger on a key when the app goes to the background, then back: can we continue?
+		await get_tree().create_timer(1.0).timeout
+		var vp := get_viewport()
+		var xf := vp.get_screen_transform() * vp.get_canvas_transform()
+		var k: Control = _keypad.get_child(0)
+		var down := InputEventMouseButton.new()
+		down.button_index = MOUSE_BUTTON_LEFT
+		down.pressed = true
+		down.button_mask = MOUSE_BUTTON_MASK_LEFT
+		down.position = xf * k.get_global_rect().get_center()
+		Input.parse_input_event(down)
+		await get_tree().create_timer(0.2).timeout
+		get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		await get_tree().create_timer(0.3).timeout
+		get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+		await get_tree().create_timer(0.8).timeout
+		var go_on: Control = null
+		for b in _overlay.find_children("*", "CandyButton", true, false):
+			if b.label_text == "Continuer":
+				go_on = b
+		var at: Vector2 = xf * go_on.get_global_rect().get_center()
+		for pressed in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = pressed
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+			e.position = at
+			Input.parse_input_event(e)
+			await get_tree().create_timer(0.1).timeout
+		await get_tree().create_timer(0.3).timeout
+		var was := typed
+		var k_at: Vector2 = xf * k.get_global_rect().get_center()
+		for pressed in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = pressed
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+			e.position = k_at
+			Input.parse_input_event(e)
+			await get_tree().create_timer(0.1).timeout
+		print("DRAG stuck test: paused=", paused, " overlay=", is_instance_valid(_overlay), " key works=", typed != was, " typed=", typed)
+	elif key == "pause":
 		await get_tree().create_timer(1.5).timeout
 		_set_pause(true)
 	elif key == "wrong":
