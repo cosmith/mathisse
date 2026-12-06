@@ -29,7 +29,7 @@ Local dev: `godot --path native` (Godot 4.7.2). Command-line options for quick c
 `-- --screen=home --profile=0 --theme=sea --args='{"ops":["mul"]}' --shot=out.png --wait=3`.
 
 Screenshot tours (see `scripts/dev/dev.gd`): `-- --seed=kid --tour='home@3;shop@4;.@2!tab=pet;path@4!stop=2' --shotdir=/tmp/shots`.
-`--seed` replaces the data with a sample player (`kid`, `adult`, `limit`, `long`, `many`,
+`--seed` replaces the data with a sample player (`kid`, `adult`, `limit`, `resume`, `long`, `many`,
 `poor`). Each step is `screen[:json args][@seconds][!action]`, and `.` stays on the current
 screen. `!drag=400` simulates a finger drag in the screen's list. `--timing` prints how long
 each screen takes to build.

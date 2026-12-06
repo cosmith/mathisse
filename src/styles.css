@@ -1646,6 +1646,12 @@ h2 {
   text-align: right;
   font-weight: 600;
 }
+.today-row .btn.small {
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--primary-dark);
+}
 .today-row .bar {
   background: #eef0f7;
 }

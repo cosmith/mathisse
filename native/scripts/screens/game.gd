@@ -31,6 +31,7 @@ var shaking := false
 var active_ms := 0.0
 var flushed_ms := 0.0
 var time_up := false
+var resumed := false # this game finishes one the child left midway
 var unlocked_at_start: Array = []
 var stats := {"points": 0, "coins": 0, "bricks": 0, "combo": 0, "best": 0, "missed": [], "mastered": []}
 var clock := 0.0 # ms, game clock (performance.now() of the web version)
@@ -66,6 +67,12 @@ func build() -> void:
 	tune = Difficulty.tuning(int(p.get("age", 8)))
 	skill = Difficulty.start_skill(p.get("skill"))
 	plog = PlayLog.new(p, ops, wtheme, skill)
+	# A game left midway today goes on with the time it had left, without counting a new one.
+	var left := Daily.unfinished_ms(p)
+	if left > 0:
+		resumed = true
+		active_ms = maxf(0.0, Daily.GAME_MS - left)
+		flushed_ms = active_ms
 	for o in ops:
 		unlocked_at_start.append(Progress.unlocked_tables(p, o).size())
 	var sm := safe_margins()
@@ -309,7 +316,11 @@ func _spawn(t: float) -> void:
 		return
 	session.served += 1
 	if session.served == 1:
-		Daily.add_played(p, 0, true)
+		if resumed:
+			toast("On reprend ta partie ! Encore %s" % Daily.short_time(Daily.GAME_MS - active_ms), UI.BLUE)
+		else:
+			Daily.add_played(p, 0, true)
+		_keep_unfinished()
 		Store.save()
 	session.recent = ([pick.fact.id] + session.recent).slice(0, 3)
 	var fs := _field_size()
@@ -358,6 +369,7 @@ func _process(delta: float) -> void:
 			_flush_played()
 		if not time_up and active_ms >= Daily.GAME_MS:
 			time_up = true
+			_keep_unfinished()
 			if session.served > 0:
 				toast("Dernières bulles !" if wtheme == "sea" else "Derniers calculs !", UI.ORANGE)
 	if not done and not time_up and session.served < _limit() and up_count < Difficulty.bubbles_on_screen(tune, skill, session.served) and t - last_spawn > float(tune.get("gapMs", Difficulty.GAME.spawnGapMs)):
@@ -406,11 +418,21 @@ func _process(delta: float) -> void:
 
 func _flush_played() -> void:
 	var d := active_ms - flushed_ms
-	if d <= 0:
-		return
-	flushed_ms = active_ms
-	Daily.add_played(p, d, false)
+	if d > 0:
+		flushed_ms = active_ms
+		Daily.add_played(p, d, false)
+	_keep_unfinished()
 	Store.save()
+
+
+## Keep today's record of how much of this game is left, so that leaving it midway (back,
+## another app, closing the app) lets the child finish it later instead of losing it.
+## A game is only worth resuming once it has started (it was counted) and before time is up.
+func _keep_unfinished() -> void:
+	if not (session.served > 0 or resumed):
+		return
+	var left := Daily.GAME_MS - active_ms
+	Daily.set_unfinished(p, left if not done and not time_up and left > 3000.0 else 0.0)
 
 
 func _exit_tree() -> void:
@@ -425,6 +447,10 @@ func _notification(what: int) -> void:
 	# walk: showing the pause card right here failed, and the game stayed paused with no
 	# card to continue. So the work is deferred to just after.
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# Write the time left right away: the system may close the app while it is away.
+		if p and not done:
+			_flush_played()
+			Store.save_now()
 		_set_pause.call_deferred(true)
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_ensure_pause_card.call_deferred()
@@ -622,7 +648,7 @@ func _show_summary() -> void:
 		var b1 := UI.label("C'est fini pour aujourd'hui !", 30, UI.PURPLE, 700)
 		b1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		dv.add_child(b1)
-		var b2 := UI.para("Tu as joué tes %s. Reviens demain pour continuer ton chemin." % Daily.games_label(Daily.GAMES_PER_DAY), 24)
+		var b2 := UI.para("Tu as joué tes %s. Reviens demain pour continuer ton chemin." % Daily.games_label(Daily.games_today(p)), 24)
 		b2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		dv.add_child(b2)
 		v.add_child(dv)

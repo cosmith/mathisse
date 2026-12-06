@@ -10,7 +10,7 @@ import { PathMap } from './screens/Path';
 import { Shop } from './screens/Shop';
 import { House } from './screens/House';
 import { Parents } from './screens/Parents';
-import { addPlayed } from './daily';
+import { addExtra, addPlayed, setUnfinished } from './daily';
 
 // three.js is big: load it only once a player is picked.
 const Stage = lazy(() => import('./three/Stage'));
@@ -76,7 +76,7 @@ export default function App() {
         bricks: p.bricks + (delta.bricks ?? 0),
         totalCorrect: p.totalCorrect + (delta.correct ?? 0),
         skill: delta.skill ?? p.skill,
-        daily: delta.playedMs || delta.gameStarted ? addPlayed(p.daily, delta.playedMs ?? 0, !!delta.gameStarted) : p.daily,
+        daily: dailyAfter(p.daily, delta),
       })),
     [update],
   );
@@ -120,7 +120,13 @@ export default function App() {
       />
     );
   } else if (screen.name === 'parents') {
-    body = <Parents data={data} onBack={() => setScreen({ name: 'profiles' })} />;
+    body = (
+      <Parents
+        data={data}
+        onBack={() => setScreen({ name: 'profiles' })}
+        onExtraGame={(id) => setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === id ? { ...p, daily: addExtra(p.daily) } : p)) }))}
+      />
+    );
   } else if (screen.name === 'profiles' || !profile) {
     body = (
       <ProfilePicker
@@ -191,4 +197,12 @@ export default function App() {
       {muteBtn}
     </div>
   );
+}
+
+/** Today's record after a game event: time played, a game started, time left in this game. */
+function dailyAfter(daily: Profile['daily'], delta: Delta): Profile['daily'] {
+  let d = daily;
+  if (delta.playedMs || delta.gameStarted) d = addPlayed(d, delta.playedMs ?? 0, !!delta.gameStarted);
+  if (delta.unfinishedMs !== undefined) d = setUnfinished(d, delta.unfinishedMs);
+  return d;
 }

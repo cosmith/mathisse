@@ -23,21 +23,54 @@ export function gamesToday(p: Profile): number {
   return todays(p)?.games ?? 0;
 }
 
+/** Games allowed today: the usual ones plus the ones a parent added. */
+export function gamesAllowed(p: Profile): number {
+  return GAMES_PER_DAY + (todays(p)?.extra ?? 0);
+}
+
 /** Adults play as much as they like. */
 export function gamesLeft(p: Profile): number {
   if (isAdult(p)) return Infinity;
-  return Math.max(0, GAMES_PER_DAY - gamesToday(p));
+  return Math.max(0, gamesAllowed(p) - gamesToday(p));
+}
+
+/**
+ * Active time left in a game the child left midway today (0 if none). That game was already
+ * counted, so it can be finished even when no game is left.
+ */
+export function unfinishedMs(p: Profile): number {
+  return todays(p)?.left ?? 0;
 }
 
 export function canPlayToday(p: Profile): boolean {
-  return gamesLeft(p) > 0;
+  return gamesLeft(p) > 0 || unfinishedMs(p) > 0;
 }
 
+type Daily = NonNullable<Profile['daily']>;
+const today = (daily: Profile['daily']): Daily => (daily && daily.day === dayKey() ? daily : { day: dayKey(), ms: 0, games: 0 });
+
 /** Add play time and/or one game to today's count (starting afresh on a new day). */
-export function addPlayed(daily: Profile['daily'], ms: number, game: boolean): Profile['daily'] {
-  const day = dayKey();
-  const same = daily && daily.day === day ? daily : null;
-  return { day, ms: Math.round((same?.ms ?? 0) + ms), games: (same?.games ?? 0) + (game ? 1 : 0) };
+export function addPlayed(daily: Profile['daily'], ms: number, game: boolean): Daily {
+  const d = today(daily);
+  return { ...d, ms: Math.round(d.ms + ms), games: (d.games ?? 0) + (game ? 1 : 0) };
+}
+
+/** One more game for today (parents' area). */
+export function addExtra(daily: Profile['daily']): Daily {
+  const d = today(daily);
+  return { ...d, extra: (d.extra ?? 0) + 1 };
+}
+
+/** Remember how much of the current game is left (0: nothing to resume). */
+export function setUnfinished(daily: Profile['daily'], leftMs: number): Daily {
+  const { left: _old, ...d } = today(daily);
+  return leftMs > 0 ? { ...d, left: Math.round(leftMs) } : d;
+}
+
+/** "45 s" or "1:05", for time left in a game. */
+export function shortTime(ms: number) {
+  const total = Math.ceil(ms / 1000);
+  return total < 60 ? `${total} s` : `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
 export function gamesLabel(n: number) {

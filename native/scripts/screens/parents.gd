@@ -8,6 +8,7 @@ var _paste_box: TextEdit
 var _restore_msg: Label
 var _pending: Dictionary = {}
 var _confirm_btn: CandyButton
+var _extra_msg: Label
 
 
 func make_stage() -> Node3D:
@@ -34,34 +35,11 @@ func build() -> void:
 
 	# Play time today.
 	var c1 := _section(col, "Temps de jeu aujourd'hui")
-	c1.add_child(UI.para("Chaque enfant a %d parties de %s par jour (les pauses ne comptent pas). Ensuite, le jeu propose de revenir demain ; le chemin, la maison et la boutique restent ouverts." % [Daily.GAMES_PER_DAY, Daily.duration_label(Daily.GAME_MS)], 22))
+	c1.add_child(UI.para("Chaque enfant a %d parties de %s par jour (les pauses ne comptent pas). Ensuite, le jeu propose de revenir demain ; le chemin, la maison et la boutique restent ouverts. « +1 partie » en ajoute une pour aujourd'hui. Une partie quittée en cours reprend avec le temps qui restait." % [Daily.GAMES_PER_DAY, Daily.duration_label(Daily.GAME_MS)], 22))
 	for p in Store.profiles():
-		var row := UI.hbox(12)
-		var pic := TextureRect.new()
-		pic.custom_minimum_size = Vector2(64, 64)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		Portrait.request("avatar", p.avatar, 128, pic.set_texture)
-		row.add_child(pic)
-		var nm := UI.label(p.name, 28, UI.INK, 700)
-		nm.custom_minimum_size.x = 150
-		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		row.add_child(nm)
-		var ms := Daily.played_today(p)
-		var clock := "%d:%02d" % [int(ms / 60000), int(fmod(ms, 60000) / 1000)]
-		if Store.is_adult(p):
-			# Grown-ups have no daily limit: just the time played.
-			var fill := UI.label("sans limite", 22, Color(UI.INK, 0.45), 600)
-			fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(fill)
-			row.add_child(UI.label(clock, 22, Color(UI.INK, 0.6), 600))
-		else:
-			var games := mini(Daily.GAMES_PER_DAY, Daily.games_today(p))
-			var b := UI.bar(float(games) / Daily.GAMES_PER_DAY, 0, 18, Color(UI.INK, 0.08))
-			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(b)
-			row.add_child(UI.label("%d/%d · %s" % [games, Daily.GAMES_PER_DAY, clock], 22, Color(UI.INK, 0.6), 600))
-		c1.add_child(row)
+		c1.add_child(_today_row(p))
+	_extra_msg = UI.para("", 22, UI.GREEN.darkened(0.2))
+	c1.add_child(_extra_msg)
 
 	# Export.
 	var c2 := _section(col, "Exporter la progression")
@@ -144,6 +122,56 @@ func build() -> void:
 	col.add_child(ver)
 
 
+## One child: today's games and play time, and for children a button for one more game today.
+func _today_row(p: Dictionary) -> Control:
+	var row := UI.hbox(14)
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(64, 64)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	Portrait.request("avatar", p.avatar, 128, pic.set_texture)
+	row.add_child(pic)
+	var info := UI.vbox(6)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var top := UI.hbox(8)
+	var nm := UI.label(p.name, 28, UI.INK, 700)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.clip_text = true
+	top.add_child(nm)
+	var stat := UI.label("", 22, Color(UI.INK, 0.6), 600)
+	top.add_child(stat)
+	info.add_child(top)
+	row.add_child(info)
+	var ms := Daily.played_today(p)
+	var clock := "%d:%02d" % [int(ms / 60000), int(fmod(ms, 60000) / 1000)]
+	if Store.is_adult(p):
+		# Grown-ups have no daily limit: just the time played.
+		stat.text = "sans limite · " + clock
+		return row
+	var b := UI.bar(0, 0, 18, Color(UI.INK, 0.08))
+	info.add_child(b)
+	var refresh := func():
+		var allowed := Daily.games_allowed(p)
+		var games := mini(allowed, Daily.games_today(p))
+		b.known = float(games) / allowed
+		b.queue_redraw()
+		stat.text = "%d/%d · %s" % [games, allowed, clock]
+	refresh.call()
+	var more := CandyButton.make("+1 partie", UI.GREEN, "", 24)
+	more.padding = Vector2(20, 12)
+	more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	more.pressed.connect(func():
+		Daily.add_extra(p)
+		Store.save()
+		refresh.call()
+		Sfx.play("success")
+		_say(_extra_msg, "Une partie de plus pour %s aujourd'hui." % p.name))
+	row.add_child(more)
+	return row
+
+
 func _section(parent: Control, title: String) -> VBoxContainer:
 	var c := UI.card(false, 36)
 	var v := UI.vbox(12)
@@ -209,6 +237,11 @@ func on_back() -> void:
 
 
 func dev_action(key: String, _val: String) -> void:
-	if key == "restore":
+	if key == "extra":
+		for b in find_children("*", "CandyButton", true, false):
+			if b.label_text == "+1 partie":
+				b.pressed.emit()
+				break
+	elif key == "restore":
 		_pending = {"names": ["Sarah", "Augustin"]}
 		_restore()

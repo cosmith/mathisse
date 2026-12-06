@@ -136,9 +136,13 @@ func build() -> void:
 	# Main menu.
 	_menu = UI.vbox(16)
 	if Daily.can_play_today(p):
-		var play := CandyButton.make("Jouer", UI.GREEN, "play_arrow", 58)
+		var resume := Daily.unfinished_ms(p)
+		var play := CandyButton.make("Reprendre" if resume > 0 else "Jouer", UI.GREEN, "play_arrow", 58)
 		var left := Daily.games_left(p)
-		play.subtitle = "sans limite aujourd'hui" if left < 0 else "encore %s aujourd'hui" % Daily.games_label(left)
+		if resume > 0:
+			play.subtitle = "il reste %s à ta partie" % Daily.short_time(resume)
+		else:
+			play.subtitle = "sans limite aujourd'hui" if left < 0 else "encore %s aujourd'hui" % Daily.games_label(left)
 		play.padding = Vector2(40, 16)
 		play.pressed.connect(func(): _set_choosing(true))
 		_menu.add_child(play)
@@ -149,7 +153,7 @@ func build() -> void:
 		th.add_child(UI.icon("bedtime", 64, UI.PURPLE))
 		var tv := UI.vbox(2)
 		tv.add_child(UI.label("À demain !", 36, UI.INK, 700))
-		var para := UI.para("Tu as joué tes %s aujourd'hui. Bravo ! Ton chemin, ta maison et la boutique restent ouverts." % Daily.games_label(Daily.GAMES_PER_DAY), 22)
+		var para := UI.para("Tu as joué tes %s aujourd'hui. Bravo ! Ton chemin, ta maison et la boutique restent ouverts." % Daily.games_label(Daily.games_today(p)), 22)
 		para.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.add_child(para)
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL

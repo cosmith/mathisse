@@ -1,6 +1,6 @@
 class_name Dev
 ## Development helpers, used only with command-line options (after "--"):
-##   --seed=adult|kid      replace the data with a sample player (never used on a phone)
+##   --seed=adult|kid|resume      replace the data with a sample player (never used on a phone)
 ##   --tour=a;b;c          visit screens one after the other and save a screenshot of each
 ##                         (each step: screen[:json args][@seconds][!action], see run_tour)
 ##   --shotdir=/tmp/shots  where the tour screenshots go
@@ -36,6 +36,9 @@ static func seed(kind: String) -> void:
 			i += 1
 	Store.data.profiles = [p, Store.new_profile("Augustin", "#6ec6ff", 6), Store.new_profile("Léa", "#c77dff", 9)]
 	Store.current_id = p.id
+	if kind == "resume":
+		# A game left midway, all games of the day used: it can still be finished.
+		p.daily = {"day": Clock.day_key(), "ms": 138000, "games": 2, "left": 42000}
 	if kind == "limit" or kind == "long" or kind == "many" or kind == "poor":
 		p.age = 7
 		p.name = "Marie-Charlotte" if kind != "poor" else "Sarah"

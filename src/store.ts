@@ -30,7 +30,15 @@ export interface Profile {
   house: number; // number of house stages built
   totalCorrect: number;
   /** Active game time today, see daily.ts */
-  daily?: { day: string; ms: number; games?: number };
+  daily?: {
+    day: string;
+    ms: number;
+    games?: number;
+    /** Games a parent added for today. */
+    extra?: number;
+    /** Active time left in a game the child left midway (resumed next time). */
+    left?: number;
+  };
   createdAt: number;
 }
 

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AppData } from '../store';
+import { isAdult, type AppData } from '../store';
 import { Avatar } from '../components/Avatar';
-import { dayKey, durationLabel, GAME_MS, GAMES_PER_DAY, gamesToday, playedToday } from '../daily';
+import { dayKey, durationLabel, GAME_MS, GAMES_PER_DAY, gamesAllowed, gamesToday, playedToday } from '../daily';
 import { buildExport, logStats } from '../log';
 import { isNative } from '../native';
 import { backupFileName, makeBackup, parseBackup, restoreBackup, shareNative } from '../backup';
 
 /** For grown-ups: today's play time, and an export of the progress to analyse. */
-export function Parents({ data, onBack }: { data: AppData; onBack: () => void }) {
+export function Parents({ data, onBack, onExtraGame }: { data: AppData; onBack: () => void; onExtraGame: (id: string) => void }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const [extraMsg, setExtraMsg] = useState<string | null>(null);
   const stats = useMemo(logStats, []);
   const fileName = `mathisse-progression-${dayKey()}.json`;
 
@@ -70,26 +71,48 @@ export function Parents({ data, onBack }: { data: AppData; onBack: () => void })
         <h2>Temps de jeu aujourd'hui</h2>
         <p className="hint left">
           Chaque enfant a {GAMES_PER_DAY} parties de {durationLabel(GAME_MS)} par jour (les pauses ne comptent pas). Ensuite, le jeu propose de revenir demain ; le chemin, la maison
-          et la boutique restent ouverts.
+          et la boutique restent ouverts. « +1 » ajoute une partie pour aujourd'hui. Une partie quittée en cours reprend avec le temps qui restait.
         </p>
         <div className="today-list">
           {data.profiles.map((p) => {
             const ms = playedToday(p);
-            const games = Math.min(GAMES_PER_DAY, gamesToday(p));
+            const allowed = gamesAllowed(p);
+            const games = Math.min(allowed, gamesToday(p));
+            const clock = `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`;
+            if (isAdult(p))
+              return (
+                <div key={p.id} className="today-row">
+                  <Avatar avatar={p.avatar} size={40} />
+                  <b>{p.name}</b>
+                  <small style={{ flex: 1, width: 'auto', textAlign: 'left', opacity: 0.6 }}>sans limite</small>
+                  <small>{clock}</small>
+                </div>
+              );
             return (
               <div key={p.id} className="today-row">
                 <Avatar avatar={p.avatar} size={40} />
                 <b>{p.name}</b>
                 <div className="bar">
-                  <div className="bar-known" style={{ width: `${(games / GAMES_PER_DAY) * 100}%` }} />
+                  <div className="bar-known" style={{ width: `${(games / allowed) * 100}%` }} />
                 </div>
                 <small>
-                  {games}/{GAMES_PER_DAY} · {Math.floor(ms / 60_000)}:{String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}
+                  {games}/{allowed} · {clock}
                 </small>
+                <button
+                  className="btn small"
+                  aria-label={`Une partie de plus pour ${p.name} aujourd'hui`}
+                  onClick={() => {
+                    onExtraGame(p.id);
+                    setExtraMsg(`Une partie de plus pour ${p.name} aujourd'hui.`);
+                  }}
+                >
+                  +1
+                </button>
               </div>
             );
           })}
         </div>
+        {extraMsg && <p className="hint left">{extraMsg}</p>}
       </div>
 
       <div className="card">

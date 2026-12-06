@@ -7,7 +7,7 @@ import * as sfx from '../sound';
 import type { Avatar as AvatarT, Profile, Theme } from '../store';
 import { Avatar } from '../components/Avatar';
 import { bubblesOnScreen, clamp01, GAME, gradeTime, riseDuration, SKILL_STEP, startSkill, tuning } from '../difficulty';
-import { canPlayToday, GAME_MS, GAMES_PER_DAY, gamesLabel, gamesLeft } from '../daily';
+import { canPlayToday, GAME_MS, gamesLabel, gamesLeft, gamesToday, shortTime, unfinishedMs } from '../daily';
 import { SessionLog } from '../log';
 import { bumpStage, SPITTERS, stage, type Bubble } from '../three/stage';
 import { worldMeta } from '../worlds';
@@ -26,6 +26,8 @@ export interface Delta {
   playedMs?: number;
   /** The first bubble of a game appeared: one of today's games is used. */
   gameStarted?: boolean;
+  /** Active time left in this game, kept so that a game left midway can be finished later (0: none). */
+  unfinishedMs?: number;
 }
 
 interface Props {
@@ -60,15 +62,22 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
 
   // A game lasts GAME_MS of active play. When time is up, no new bubble comes and the
   // game ends once the bubbles on screen are gone.
-  const activeMs = useRef(0);
-  const flushedMs = useRef(0);
+  // A game left midway today goes on with the time it had left, without counting a new one.
+  const resumed = useRef(unfinishedMs(profile) > 0).current;
+  const activeMs = useRef(resumed ? Math.max(0, GAME_MS - unfinishedMs(profile)) : 0);
+  const flushedMs = useRef(activeMs.current);
   const timeUpRef = useRef(false);
   const [timeUp, setTimeUp] = useState(false);
+  /** Time left to keep for later, once the game has started (it was counted) and before time is up. */
+  const unfinished = () => {
+    if (!(sessionRef.current.served > 0 || resumed)) return undefined;
+    const left = GAME_MS - activeMs.current;
+    return !doneRef.current && !timeUpRef.current && left > 3000 ? left : 0;
+  };
   const flushPlayed = () => {
     const d = activeMs.current - flushedMs.current;
-    if (d <= 0) return;
     flushedMs.current = activeMs.current;
-    apply({ playedMs: d });
+    apply({ playedMs: d > 0 ? d : 0, unfinishedMs: unfinished() });
   };
   const sessionLog = useRef<SessionLog | null>(null);
   if (!sessionLog.current) sessionLog.current = new SessionLog(profile, ops, theme, skillRef.current);
@@ -223,7 +232,10 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
     lastSpawnRef.current = t;
     if (!pick) return;
     st.served++;
-    if (st.served === 1) apply({ gameStarted: true });
+    if (st.served === 1) {
+      apply({ gameStarted: !resumed, unfinishedMs: unfinished() });
+      if (resumed) showToast(`On reprend ta partie ! Encore ${shortTime(GAME_MS - activeMs.current)}`);
+    }
     st.recent = [pick.fact.id, ...st.recent].slice(0, 3);
 
     const size = Math.max(92, Math.min(W * 0.29, 150, H * 0.3));
@@ -303,6 +315,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
         if (!timeUpRef.current && activeMs.current >= GAME_MS) {
           timeUpRef.current = true;
           setTimeUp(true);
+          apply({ unfinishedMs: unfinished() });
           if (st.served > 0) showToast('⏳ Dernières bulles !');
         }
       }
@@ -515,7 +528,7 @@ export function BubbleGame({ profile, ops, theme, apply, onExit, onReplay }: Pro
             {dayOver && (
               <div className="day-over">
                 <b>🌙 C'est fini pour aujourd'hui !</b>
-                <span>Tu as joué tes {gamesLabel(GAMES_PER_DAY)}. Reviens demain pour continuer ton chemin.</span>
+                <span>Tu as joué tes {gamesLabel(gamesToday(profile))}. Reviens demain pour continuer ton chemin.</span>
               </div>
             )}
             <div className="summary-stats">

@@ -3,7 +3,7 @@ import { dueFacts, opStats } from '../progress';
 import { enabledOps, type Profile, type Theme } from '../store';
 import { Avatar } from '../components/Avatar';
 import { WORLDS } from '../worlds';
-import { canPlayToday, GAMES_PER_DAY, gamesLabel, gamesLeft } from '../daily';
+import { canPlayToday, gamesLabel, gamesLeft, gamesToday, shortTime, unfinishedMs } from '../daily';
 
 export function Currency({ p }: { p: Profile }) {
   return (
@@ -44,6 +44,7 @@ export function Home({
 
   const left = gamesLeft(profile);
   const canPlay = canPlayToday(profile);
+  const resume = unfinishedMs(profile);
 
   return (
     <div className="screen home">
@@ -99,17 +100,15 @@ export function Home({
         <div className="menu">
           {canPlay ? (
             <button className="btn big play" onClick={() => setChoosing(true)}>
-              ▶ Jouer
-              <small>
-                encore {gamesLabel(left)} aujourd'hui
-              </small>
+              ▶ {resume > 0 ? 'Reprendre' : 'Jouer'}
+              <small>{resume > 0 ? `il reste ${shortTime(resume)} à ta partie` : `encore ${gamesLabel(left)} aujourd'hui`}</small>
             </button>
           ) : (
             <div className="tomorrow glass">
               <span className="tomorrow-moon">🌙</span>
               <div>
                 <b>À demain !</b>
-                <span>Tu as joué tes {gamesLabel(GAMES_PER_DAY)} aujourd'hui. Bravo ! Tu peux encore regarder ton chemin et ta maison.</span>
+                <span>Tu as joué tes {gamesLabel(gamesToday(profile))} aujourd'hui. Bravo ! Tu peux encore regarder ton chemin et ta maison.</span>
               </div>
             </div>
           )}
