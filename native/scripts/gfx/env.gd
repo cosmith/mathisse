@@ -128,8 +128,8 @@ static func make(preset: String) -> Node3D:
 	var p := {}
 	match preset:
 		"sea":
-			e.background_mode = Environment.BG_COLOR
-			e.background_color = Color("#0b5c8e")
+			# Lighter towards the surface, deeper blue below the horizon.
+			p = {"top_color": Color("#3fc6ee"), "horizon_color": Color("#127fb8"), "bottom_color": Color("#0a4f7c"), "horizon_soft": -0.2, "sun_glow": 0.0, "sun_size": 0.0001}
 			e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			e.ambient_light_color = Color("#3fb4e6")
 			e.ambient_light_energy = 0.9
@@ -138,7 +138,7 @@ static func make(preset: String) -> Node3D:
 			e.fog_mode = Environment.FOG_MODE_DEPTH
 			e.fog_light_color = Color("#127fb8")
 			e.fog_depth_begin = 4.0
-			e.fog_depth_end = 38.0
+			e.fog_depth_end = 52.0
 			e.fog_depth_curve = 1.4
 			e.fog_density = 1.0
 			sun.light_color = Color("#bff3ff")
@@ -155,28 +155,31 @@ static func make(preset: String) -> Node3D:
 			sun.rotation_degrees = Vector3(-25, 60, 0)
 			e.glow_intensity = 0.9
 		"sky":
-			p = {"top_color": Color("#2f8fff"), "horizon_color": Color("#cfeaff"), "bottom_color": Color("#9fd5ff"), "clouds": 0.8, "sun_glow": 0.5}
-			e.ambient_light_energy = 1.0
+			p = {"top_color": Color("#3a8ef0"), "horizon_color": Color("#ffe3c9"), "bottom_color": Color("#bfe0ff"), "horizon_soft": -0.3, "clouds": 0.4, "sun_glow": 0.5, "cloud_color": Color("#fff8f0")}
+			e.ambient_light_energy = 0.8
 			sun.light_color = Color("#fff4dc")
-			sun.light_energy = 1.4
+			sun.light_energy = 1.25
 			sun.rotation_degrees = Vector3(-45, 30, 0)
 			e.fog_enabled = true
-			e.fog_light_color = Color("#cfeaff")
-			e.fog_density = 0.01
+			e.fog_light_color = Color("#e8f2ff")
+			e.fog_density = 0.005
 			e.fog_sky_affect = 0.0
 		"volcano":
-			p = {"top_color": Color("#1a0612"), "horizon_color": Color("#ff6a2b"), "bottom_color": Color("#3a0b12"), "horizon_soft": 0.05, "clouds": 0.6, "cloud_color": Color("#3b1a22"), "sun_glow": 0.8, "sun_color": Color("#ff9a4a")}
-			e.ambient_light_energy = 0.7
-			sun.light_color = Color("#ffb070")
-			sun.light_energy = 1.2
-			sun.rotation_degrees = Vector3(-15, -30, 0)
+			# Dusk behind a sleeping volcano: deep violet sky, warm haze at the horizon.
+			p = {"top_color": Color("#1d0f33"), "horizon_color": Color("#e0663a"), "bottom_color": Color("#3a1418"), "horizon_soft": -0.38, "clouds": 0.45, "cloud_color": Color("#5a2a3a"), "sun_glow": 0.0, "stars": 0.35}
+			e.ambient_light_energy = 0.55
+			e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			e.ambient_light_color = Color("#a4626a")
+			sun.light_color = Color("#ffb37a")
+			sun.light_energy = 1.4
+			sun.rotation_degrees = Vector3(-22, -62, 0)
 			e.fog_enabled = true
-			e.fog_light_color = Color("#7a2318")
-			e.fog_density = 0.02
-			e.fog_sky_affect = 0.2
-			e.glow_intensity = 1.0
+			e.fog_light_color = Color("#7e3a46")
+			e.fog_density = 0.0045
+			e.fog_sky_affect = 0.0
+			e.glow_intensity = 0.8
 		"arctic":
-			p = {"top_color": Color("#040a24"), "horizon_color": Color("#1b4a7a"), "bottom_color": Color("#0c1d3d"), "stars": 0.8, "aurora": 1.0, "sun_glow": 0.2, "sun_size": 0.015, "sun_color": Color("#cfe6ff")}
+			p = {"top_color": Color("#040a24"), "horizon_color": Color("#25588a"), "horizon_soft": -0.2, "bottom_color": Color("#0c1d3d"), "stars": 0.8, "aurora": 1.0, "sun_glow": 0.2, "sun_size": 0.015, "sun_color": Color("#cfe6ff")}
 			e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			e.ambient_light_color = Color("#6f9cd6")
 			e.ambient_light_energy = 0.9

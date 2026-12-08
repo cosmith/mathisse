@@ -152,7 +152,7 @@ void fragment() {
 ## Soft vertical light shafts (additive), for the sea.
 const RAYS := """
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 uniform vec3 color : source_color = vec3(0.6, 0.95, 1.0);
 uniform float strength = 0.25;
 void fragment() {
@@ -243,7 +243,8 @@ static func puff(parent: Node3D, size: float, color: Color, pos := Vector3.ZERO,
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
 	mi.mesh = q
-	var code := PUFF.replace("blend_mix", "blend_add") if additive else PUFF
+	# Additive glows skip the fog: fog would add its own colour over the whole quad.
+	var code := PUFF.replace("blend_mix", "blend_add, fog_disabled") if additive else PUFF
 	mi.material_override = material(code, {"color": color, "softness": softness})
 	mi.scale = Vector3.ONE * size
 	mi.position = pos
@@ -289,5 +290,71 @@ void fragment() {
 	float lines = smoothstep(0.4, 0.5, fract(wp.y * 8.0 - TIME * 0.8)) * 0.35;
 	float pulse = 0.55 + 0.45 * sin(TIME * 3.0);
 	ALBEDO = color * (0.15 + pow(f, 2.0) * 0.9 + lines) * pulse;
+}
+"""
+
+## Big volcano: rocky slopes with soft vertical ridges and a few slow, glowing lava rivulets.
+const VOLCANO := """
+shader_type spatial;
+render_mode diffuse_lambert_wrap;
+uniform vec3 base : source_color = vec3(0.2, 0.13, 0.14);
+uniform vec3 high : source_color = vec3(0.4, 0.25, 0.24);
+uniform vec3 lava : source_color = vec3(1.0, 0.4, 0.08);
+uniform float height = 16.0;
+uniform float flows = 1.0;
+varying vec3 lp;
+""" + NOISE + """
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float a = atan(lp.x, lp.z);
+	float k = clamp(lp.y / height, 0.0, 1.0);
+	float n = fbm3(lp * 0.35);
+	float ridge = vnoise(vec3(a * 11.0, lp.y * 0.07, 1.0));
+	vec3 col = mix(base, high, k * 0.6 + ridge * 0.5) * (0.6 + 0.7 * n);
+	float w = vnoise(vec3(a * 3.2 + (fbm3(lp * 0.12) - 0.5) * 2.0, 0.0, 7.0));
+	float ch = smoothstep(0.03, 0.0, abs(w - 0.5)) * smoothstep(0.3, 0.92, k);
+	float breathe = 0.85 + 0.15 * sin(TIME * 0.5 + lp.y * 0.2);
+	ALBEDO = mix(col, lava * 0.5, ch);
+	EMISSION = lava * (ch * flows * 2.0 * breathe + smoothstep(0.9, 1.0, k) * 0.25);
+	ROUGHNESS = 0.95;
+}
+"""
+
+## Dark volcanic ground with thin glowing cracks that breathe slowly; they fade with distance.
+const BASALT := """
+shader_type spatial;
+render_mode diffuse_lambert_wrap;
+uniform vec3 base : source_color = vec3(0.17, 0.11, 0.12);
+uniform vec3 glow : source_color = vec3(1.0, 0.38, 0.08);
+uniform float cracks = 1.0;
+varying vec3 wp;
+""" + NOISE + """
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 p = wp.xz;
+	float n = fbm3(vec3(p * 0.45, 0.0));
+	float c = smoothstep(0.025, 0.0, abs(fbm3(vec3(p * 0.2, 3.0)) - 0.5)) * smoothstep(-45.0, -8.0, wp.z);
+	float pulse = 0.7 + 0.3 * sin(TIME * 0.45 + p.x * 0.25);
+	ALBEDO = base * (0.7 + 0.6 * n) * (1.0 - c * 0.4);
+	EMISSION = glow * c * cracks * pulse;
+	ROUGHNESS = 0.92;
+}
+"""
+
+## Far-away mountain range seen as a layered silhouette (lit from the front, fogged by distance).
+const RIDGE := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap;
+uniform vec3 top : source_color = vec3(0.4, 0.3, 0.4);
+uniform vec3 bottom : source_color = vec3(0.2, 0.15, 0.2);
+uniform float y0 = 0.0;
+uniform float y1 = 10.0;
+varying vec3 wp;
+""" + NOISE + """
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; NORMAL = vec3(0.0, 0.6, 0.8); }
+void fragment() {
+	float n = fbm3(vec3(wp.x * 0.12, wp.y * 0.35, 0.0));
+	ALBEDO = mix(bottom, top, clamp((wp.y - y0) / (y1 - y0), 0.0, 1.0)) * (0.85 + 0.3 * n);
+	ROUGHNESS = 1.0;
 }
 """

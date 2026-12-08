@@ -127,6 +127,14 @@ func _process(delta: float) -> void:
 			"pulse":
 				var s2: float = 1.0 + sin(_t * 2.0 + a[2]) * a[3]
 				n.scale = Vector3.ONE * s2
+			"plume":
+				# Smoke puff rising slowly, growing and fading, then starting again at the bottom.
+				var d: Dictionary = a[3]
+				var k := fmod(_t * d.speed + a[2], 1.0)
+				n.position = Vector3(k * k * d.lean, d.y0 + k * d.rise, 0)
+				n.scale = Vector3.ONE * d.size * (0.45 + k * 1.3)
+				var mat := (n as MeshInstance3D).material_override as ShaderMaterial
+				mat.set_shader_parameter("color", Color(0.42, 0.3, 0.34, d.alpha * smoothstep(0.0, 0.12, k) * (1.0 - k)))
 			"drift":
 				n.position.x += a[3] * delta
 				if absf(n.position.x) > 30:
@@ -191,11 +199,14 @@ func _sea() -> void:
 		var qm := QuadMesh.new()
 		qm.size = Vector2(5, 26)
 		q.mesh = qm
-		q.material_override = Shaders.material(Shaders.RAYS, {"strength": 0.35})
-		q.position = Vector3(-10 + i * 5.0 + r.randf_range(-1, 1), 10, -12 - i * 2)
+		q.material_override = Shaders.material(Shaders.RAYS, {"strength": 0.3})
+		q.position = Vector3(-10 + i * 5.0 + r.randf_range(-1, 1), 10, -18 - i * 2)
 		q.rotation_degrees = Vector3(0, 0, 18)
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_scenery.add_child(q)
+	# Far reef walls fading into the blue.
+	_ridge(-34, 3.0, 9.0, Color("#2a8ab0"), Color("#155e86"), 31, 4.0)
+	_ridge(-26, 0.5, 3.0, Color("#3a9ab8"), Color("#1d6a8e"), 32, 3.0)
 	# Rocks, corals and seaweed.
 	var coral_cols := [Color("#ff6f91"), Color("#ff9671"), Color("#ffc75f"), Color("#c34a9b"), Color("#f9f871")]
 	for i in 26:
@@ -270,6 +281,8 @@ func _space() -> void:
 	var ground := _ground(Color("#8f8aa3"), 0.95)
 	ground.material_override = Shaders.material(Shaders.ROCK.replace("VERTEX += NORMAL * (n - 0.5) * 0.35;", ""), {"base": Color("#9d97b5"), "seed": 3.0, "crack_glow": 0.0})
 	var r := Scenery.rng(9)
+	# Low hills on the horizon.
+	_ridge(-60, 0.5, 4.0, Color("#8a83a8"), Color("#5a5478"), 41, 4.0)
 	# Craters and rocks on the moon.
 	for i in 14:
 		var x := r.randf_range(-16, 16)
@@ -279,18 +292,18 @@ func _space() -> void:
 	for i in 10:
 		Scenery.rock(_scenery, Vector3(r.randf_range(-16, 16), 0.1, r.randf_range(-24, -3)), r.randf_range(0.3, 0.9), Color("#6f6a88"), i)
 	# A big ringed planet and a small moon.
-	var planet := Gfx.node(_scenery, Vector3(-9, 14, -60))
+	var planet := Gfx.node(_scenery, Vector3(-7, 17, -95), Vector3.ZERO, Vector3.ONE * 0.55)
 	var pm := Shaders.material(Shaders.ROCK.replace("VERTEX += NORMAL * (n - 0.5) * 0.35;", ""), {"base": Color("#ff9a6b"), "seed": 11.0})
 	Gfx.sphere(planet, 9.0, pm, Vector3.ZERO, Vector3.ONE, Vector3.ZERO, 48)
 	Shaders.puff(planet, 26.0, Color(1.0, 0.6, 0.4, 0.25), Vector3(0, 0, -2), true, 2.0)
-	var ring_n := Gfx.torus(planet, 11.5, 16.0, Gfx.mat(Color(1.0, 0.85, 0.7, 0.7), 0.6), Vector3.ZERO, Vector3(72, 0, 18), Vector3(1, 0.04, 1))
+	var ring_n := Gfx.torus(planet, 11.5, 16.0, Gfx.mat(Color(1.0, 0.85, 0.7, 0.45), 0.6), Vector3.ZERO, Vector3(14, 0, -16), Vector3(1, 0.04, 1))
 	ring_n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_a(planet, "spin", 0.03)
 	var moon := Gfx.sphere(_scenery, 2.0, Gfx.mat("#cfd8ff", 0.9), Vector3(12, 9, -45), Vector3.ONE, Vector3.ZERO, 24)
 	_a(moon, "spin", 0.05)
 	# Floating rocks in the distance.
-	for i in 12:
-		var rk := Gfx.sphere(_scenery, r.randf_range(0.3, 1.0), Shaders.material(Shaders.ROCK, {"seed": float(i), "crack_glow": 0.0}), Vector3(r.randf_range(-20, 20), r.randf_range(3, 12), r.randf_range(-35, -15)), Vector3.ONE, Vector3.ZERO, 16)
+	for i in 8:
+		var rk := Gfx.sphere(_scenery, r.randf_range(0.3, 0.8), Shaders.material(Shaders.ROCK, {"seed": float(i), "crack_glow": 0.0}), Vector3(r.randf_range(-24, 24), r.randf_range(4, 14), r.randf_range(-50, -32)), Vector3.ONE, Vector3.ZERO, 16)
 		_a(rk, "bob", 0.0)
 		_anim[-1][3] = rk.position.y
 	# Twinkling dust.
@@ -304,6 +317,9 @@ func _sky() -> void:
 	# A sea of clouds as the ground.
 	for i in 40:
 		Scenery.cloud(_scenery, Vector3(r.randf_range(-22, 22), r.randf_range(-1.6, -0.4), r.randf_range(-30, 3)), r.randf_range(1.5, 3.2), i)
+	# Big soft cloud banks far away, for depth.
+	for i in 7:
+		Scenery.cloud(_scenery, Vector3(-36 + i * 12 + r.randf_range(-3, 3), r.randf_range(-1, 2), r.randf_range(-75, -60)), r.randf_range(5, 8), 70 + i, Color("#fff4ea"))
 	# Floating islands with trees.
 	for i in 4:
 		var x := -12.0 + i * 8.0 + r.randf_range(-2, 2)
@@ -335,47 +351,85 @@ func _sky() -> void:
 # ------------------------------------------------------------------ volcano
 
 func _volcano() -> void:
-	_ground(Color("#3a2a2e"), 0.95)
+	var ground := _ground(Color("#2e2124"), 0.95)
+	ground.material_override = Shaders.material(Shaders.BASALT)
 	var r := Scenery.rng(17)
-	# Lava river across the scene.
+	# Far mountain ranges, hazy at the back, darker in front: depth without detail.
+	_ridge(-150, 7.0, 15.0, Color("#6a3a4a"), Color("#3a1e2c"), 3)
+	_ridge(-70, 1.5, 5.0, Color("#3a2428"), Color("#1f1416"), 4, 3.0)
+	# The big volcano, far back, with a calm glow in the crater and a slow plume of smoke.
+	var v := Gfx.node(_scenery, Vector3(5, -0.5, -105))
+	var vh := 17.0
+	var vm := Shaders.material(Shaders.VOLCANO, {"height": vh, "base": Color("#2a1a22"), "high": Color("#5a3438")})
+	Gfx.lathe(v, [Vector2(34, 0), Vector2(22, 3.5), Vector2(13, 9), Vector2(7, 14.5), Vector2(4.8, 16.6), Vector2(4.4, vh), Vector2(3.6, 16.7), Vector2(0.5, 16.2)], vm, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 64, 4)
+	Gfx.cyl(v, 3.5, 3.5, 0.2, Gfx.glow("#ff6a1a", 3.0), Vector3(0, 16.55, 0), Vector3.ZERO, 32)
+	Shaders.puff(v, 16, Color(1.0, 0.4, 0.12, 0.3), Vector3(0, vh + 0.5, 2), true, 2.4)
+	for i in 9:
+		var pf := Shaders.puff(v, 1.0, Color(0.25, 0.14, 0.16, 0.0), Vector3(0, vh + 1.0, 0), false, 1.4)
+		_anim.append([pf, "plume", float(i) / 9.0, {"y0": vh + 1.0, "rise": 22.0, "lean": 9.0, "size": r.randf_range(7.0, 10.0), "alpha": 0.42, "speed": 1.0 / 60.0}])
+	# Lava river across the scene, lit softly.
 	var lava := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(60, 3.0)
+	pm.size = Vector2(60, 2.2)
 	pm.subdivide_width = 10
 	lava.mesh = pm
 	lava.material_override = Shaders.material(Shaders.LAVA)
-	lava.position = Vector3(0, 0.02, -7)
+	lava.position = Vector3(0, 0.02, -9)
 	lava.rotation_degrees.y = 6
 	_scenery.add_child(lava)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("#ff6a1a")
-	lamp.light_energy = 3.0
+	lamp.light_energy = 2.0
 	lamp.omni_range = 9
-	lamp.position = Vector3(0, 1.5, -6)
+	lamp.position = Vector3(0, 1.5, -8)
 	_scenery.add_child(lamp)
-	# The big volcano.
-	var v := Gfx.node(_scenery, Vector3(4, 0, -42))
+	# Basalt columns and rocks on the sides, never in the middle of the play field.
+	var colm := Gfx.mat("#3a2b2e", 0.9, 0.0, 0.15)
+	var topm := Gfx.mat("#55403f", 0.85, 0.0, 0.15)
+	for c in [Vector3(-7.5, 0, -14), Vector3(8.5, 0, -18), Vector3(-12, 0, -26), Vector3(13, 0, -30)]:
+		for k in 6:
+			var h := r.randf_range(1.0, 3.6)
+			var rr := r.randf_range(0.35, 0.55)
+			var pos: Vector3 = c + Vector3(r.randf_range(-1.4, 1.4), h / 2.0, r.randf_range(-1.0, 1.0))
+			Gfx.cyl(_scenery, rr, rr, h, colm, pos, Vector3(0, r.randf() * 60, 0), 6)
+			Gfx.cyl(_scenery, rr * 0.98, rr * 0.98, 0.06, topm, pos + Vector3(0, h / 2.0 + 0.02, 0), Vector3(0, r.randf() * 60, 0), 6)
+	for i in 16:
+		var x := r.randf_range(4.5, 16) * (1 if i % 2 else -1)
+		var rk := Gfx.sphere(_scenery, r.randf_range(0.4, 1.2), Shaders.material(Shaders.ROCK, {"base": Color("#4a3438"), "seed": float(i), "crack_glow": 0.25}), Vector3(x, 0.1, r.randf_range(-30, -3)), Vector3(1.0, r.randf_range(0.5, 0.75), r.randf_range(0.8, 1.1)), Vector3(0, r.randf() * 360, 0), 16)
+		rk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Small vents with a wisp of steam.
 	var rockm := Gfx.mat("#4a3436", 0.95)
-	Gfx.cyl(v, 3.0, 16.0, 14.0, rockm, Vector3(0, 7, 0), Vector3.ZERO, 40)
-	Gfx.cyl(v, 2.6, 3.0, 0.5, Gfx.glow("#ff5a14", 4.0), Vector3(0, 14.0, 0), Vector3.ZERO, 32)
-	for i in 5:
-		var a := r.randf() * TAU
-		var flow := Gfx.tube(v, [Vector3(cos(a) * 2.8, 13.9, sin(a) * 2.8), Vector3(cos(a) * 6.0, 9.0, sin(a) * 6.0), Vector3(cos(a) * 11.0, 3.0, sin(a) * 11.0)], [0.45, 0.6, 0.4], Gfx.glow("#ff7a1a", 3.0), 8, 4)
-		flow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var smoke := Gfx.node(v, Vector3(0, 16, 0))
-	for i in 6:
-		var p := Shaders.puff(smoke, r.randf_range(5, 9), Color(0.18, 0.1, 0.1, 0.55), Vector3(r.randf_range(-2, 2), i * 2.2, r.randf_range(-1, 1)), false, 1.2)
-		_a(p, "pulse", 0.06)
-	Shaders.puff(v, 16, Color(1.0, 0.35, 0.1, 0.45), Vector3(0, 15, 1), true, 2.0)
-	# Rocks and smaller vents.
-	for i in 18:
-		Scenery.rock(_scenery, Vector3(r.randf_range(-16, 16), 0.1, r.randf_range(-26, -2.5)), r.randf_range(0.4, 1.4), Color("#5a4044"), i)
 	for i in 4:
-		var pos := Vector3(r.randf_range(-14, 14), 0, r.randf_range(-20, -10))
+		var pos := Vector3(r.randf_range(5, 14) * (1 if i % 2 else -1), 0, r.randf_range(-24, -12))
 		Gfx.cyl(_scenery, 0.5, 1.6, 1.4, rockm, pos + Vector3(0, 0.7, 0), Vector3.ZERO, 16)
-		Gfx.cyl(_scenery, 0.45, 0.45, 0.1, Gfx.glow("#ff6a1a", 3.0), pos + Vector3(0, 1.42, 0), Vector3.ZERO, 16)
-	# Embers rising.
-	_particles_ambient(0.04, Color(1.0, 0.55, 0.15, 1.0), 70, Vector3(16, 1, 10), Vector3(0, 0.5, -10), Vector3(0.2, 1.4, 0), 7.0)
+		Gfx.cyl(_scenery, 0.45, 0.45, 0.1, Gfx.glow("#ff6a1a", 2.5), pos + Vector3(0, 1.42, 0), Vector3.ZERO, 16)
+		Shaders.puff(_scenery, 2.2, Color(1.0, 0.45, 0.15, 0.25), pos + Vector3(0, 1.8, 0), true, 2.0)
+	# A few slow embers.
+	_particles_ambient(0.035, Color(1.0, 0.55, 0.15, 0.9), 28, Vector3(16, 1, 10), Vector3(0, 0.5, -12), Vector3(0.15, 0.7, 0), 10.0)
+
+
+## A far mountain range: a flat silhouette with a smooth random skyline.
+func _ridge(z: float, y_min: float, y_max: float, top: Color, bottom: Color, seed_v: int, step := 5.0, width := 260.0) -> void:
+	var r := Scenery.rng(seed_v)
+	var n := int(width / step)
+	var h: Array[float] = []
+	for i in n + 1:
+		h.append(r.randf())
+	for pass_i in 2:
+		var sm: Array[float] = []
+		for i in n + 1:
+			sm.append((h[maxi(i - 1, 0)] + h[i] * 2.0 + h[mini(i + 1, n)]) / 4.0)
+		h = sm
+	var lo: float = h.min()
+	var hi: float = h.max()
+	var pts := PackedVector2Array()
+	pts.append(Vector2(-width / 2.0, -4))
+	for i in n + 1:
+		pts.append(Vector2(-width / 2.0 + i * step, lerpf(y_min, y_max, (h[i] - lo) / maxf(hi - lo, 0.001))))
+	pts.append(Vector2(width / 2.0, -4))
+	var m := Shaders.material(Shaders.RIDGE, {"top": top, "bottom": bottom, "y0": 0.0, "y1": y_max})
+	var mi := Gfx.slab(_scenery, pts, 0.5, m, Vector3(0, 0, z))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 # ------------------------------------------------------------------ arctic
@@ -397,6 +451,8 @@ func _arctic() -> void:
 	for i in 8:
 		var floe := Gfx.cyl(_scenery, r.randf_range(0.8, 2.2), r.randf_range(0.9, 2.4), 0.25, Gfx.mat("#f4faff", 0.5, 0.0, 0.3), Vector3(r.randf_range(-20, 20), 0.08, r.randf_range(-40, -24)), Vector3.ZERO, 7)
 		floe.name = "Floe%d" % i
+	# Snowy mountains on the horizon.
+	_ridge(-110, 5.0, 14.0, Color("#b8d4f0"), Color("#4a6f9a"), 51, 6.0)
 	# Icebergs.
 	for i in 5:
 		var pos := Vector3(-18 + i * 9 + r.randf_range(-2, 2), 0, r.randf_range(-60, -45))
@@ -454,8 +510,9 @@ func _make_spitter(s: Node3D, i: int) -> void:
 		"sky":
 			Scenery.cloud(s, Vector3(0, 0.1, 0), 0.75, 50 + i)
 		"volcano":
-			Gfx.cyl(s, 0.35, 0.95, 0.75, Gfx.mat("#4a3436", 0.95), Vector3(0, 0.37, 0), Vector3.ZERO, 16)
-			Gfx.cyl(s, 0.32, 0.32, 0.06, Gfx.glow("#ff6a1a", 4.0), Vector3(0, 0.76, 0), Vector3.ZERO, 16)
+			Gfx.cyl(s, 0.35, 0.95, 0.75, Gfx.mat("#4a3436", 0.95, 0.0, 0.15), Vector3(0, 0.37, 0), Vector3.ZERO, 24)
+			Gfx.torus(s, 0.28, 0.4, Gfx.mat("#5a4244", 0.9), Vector3(0, 0.75, 0), Vector3.ZERO, Vector3(1, 0.5, 1))
+			Gfx.cyl(s, 0.3, 0.3, 0.06, Gfx.glow("#ff6a1a", 2.6), Vector3(0, 0.74, 0), Vector3.ZERO, 24)
 			Shaders.puff(s, 1.6, Color(1.0, 0.45, 0.1, 0.5), Vector3(0, 0.9, 0.2), true)
 		"arctic":
 			# A hole in the ice.
