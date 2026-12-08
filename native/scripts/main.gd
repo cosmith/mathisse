@@ -63,7 +63,7 @@ func _ready() -> void:
 	var tour := []
 	var shotdir := "/tmp/shots"
 	# Development options (after "--" on the command line): --screen=home --profile=0
-	# --args={"ops":["mul"]} --shot=out.png --wait=3, and those of Dev (--seed, --tour...).
+	# --args={"ops":["mul"]} --shot=out.png --wait=3, --house=20, and those of Dev (--seed, --tour...).
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			Dev.seed(a.substr(7))
@@ -82,6 +82,8 @@ func _ready() -> void:
 			Store.current_id = Store.profiles()[int(a.substr(10))].id
 		elif a.begins_with("--args="):
 			args = JSON.parse_string(a.substr(7))
+		elif a.begins_with("--house="):
+			Store.current().house = int(a.substr(8))
 		elif a.begins_with("--theme="):
 			Store.data.theme = a.substr(8)
 		elif a.begins_with("--shot="):

@@ -1,8 +1,9 @@
 extends Screen
 ## The game: calculations rise from the bottom of the world; type the answer to pop them.
 ## Same rules as the web version (src/screens/BubbleGame.tsx there): FSRS grades from the
-## answer time, adaptive speed, relearning of misses, 1 coin per right answer, 1 brick every
-## 5 right answers, 3 bricks per fact mastered, 90 seconds of active play per game.
+## answer time, adaptive speed, relearning of misses, 1 coin per right answer plus combo
+## bonuses (see combo_bonus), 1 brick every 5 right answers, 3 bricks per fact mastered (no
+## more bricks once every island is built), 90 seconds of active play per game.
 
 ## No OK key: an answer is checked as soon as it is typed (a right answer pops its bubble,
 ## a wrong one shakes), so OK never did anything useful.
@@ -33,7 +34,7 @@ var flushed_ms := 0.0
 var time_up := false
 var resumed := false # this game finishes one the child left midway
 var unlocked_at_start: Array = []
-var stats := {"points": 0, "coins": 0, "bricks": 0, "combo": 0, "best": 0, "missed": [], "mastered": []}
+var stats := {"points": 0, "coins": 0, "bonus": 0, "bricks": 0, "combo": 0, "best": 0, "missed": [], "mastered": []}
 var clock := 0.0 # ms, game clock (performance.now() of the web version)
 
 var _field: Control
@@ -205,13 +206,15 @@ func _record(b: Dictionary, g: int) -> void:
 	var card := Fsrs.review(p.cards.get(b.fact.id), g, _now_ms())
 	p.cards[b.fact.id] = card
 	if before < 3 and Fsrs.level(card) == 3:
-		p.bricks += 3
-		stats.bricks += 3
+		var gift := not Items.all_built(p)
+		if gift:
+			p.bricks += 3
+			stats.bricks += 3
 		stats.mastered.append(b.fact)
 		var f: Dictionary = b.fact
 		get_tree().create_timer(0.4).timeout.connect(func():
 			Sfx.play("fanfare")
-			toast("%s = %d maîtrisé ! +3 briques" % [f.text, f.answer], UI.GREEN))
+			toast("%s = %d maîtrisé !%s" % [f.text, f.answer, " +3 briques" if gift else ""], UI.GREEN))
 
 
 func _log_answer(b: Dictionary, now: float, since: float, g, l0: int) -> void:
@@ -248,14 +251,20 @@ func _pop(b: Dictionary, now: float) -> void:
 	stats.best = maxi(stats.best, stats.combo)
 	p.coins += 1
 	p.totalCorrect += 1
-	if stats.points % 5 == 0:
+	if stats.points % 5 == 0 and not Items.all_built(p):
 		p.bricks += 1
 		stats.bricks += 1
-	if stats.combo % 5 == 0:
+	var extra := combo_bonus(stats.combo)
+	if extra > 0:
+		p.coins += extra
+		stats.coins += extra
+		stats.bonus += extra
 		var c: int = stats.combo
 		get_tree().create_timer(0.15).timeout.connect(func():
 			Sfx.play("star")
-			toast("%d d'affilée ! Super !" % c, UI.ORANGE))
+			for k in mini(extra, 5):
+				get_tree().create_timer(k * 0.07).timeout.connect(func(): _fly_glyph(_combo.get_global_rect().get_center() + Vector2(randf_range(-40, 40), 0)))
+			toast("%d d'affilée ! +%d pièces" % [c, extra], UI.ORANGE))
 	p.skill = skill
 	Store.save()
 	# Effects.
@@ -268,6 +277,17 @@ func _pop(b: Dictionary, now: float) -> void:
 	b.node = null
 	_remove_later(b, 0.05)
 	_update_combo()
+
+
+## Extra coins for right answers in a row (a wrong key or a bubble that gets away resets the
+## combo): +2 at 3 in a row, +5 at 5, then +5 every 3 more (8, 11, 14...). With the kids'
+## real games (Dec. 2026) this about doubles the coins of a game.
+static func combo_bonus(combo: int) -> int:
+	if combo == 3:
+		return 2
+	if combo >= 5 and (combo - 5) % 3 == 0:
+		return 5
+	return 0
 
 
 func _miss(b: Dictionary, now: float) -> void:
@@ -600,7 +620,12 @@ func _update_combo() -> void:
 
 
 func _fly_coin(world_pos: Vector3) -> void:
-	var from := world.camera.unproject_position(world_pos)
+	_fly_glyph(world.camera.unproject_position(world_pos))
+
+
+func _fly_glyph(from: Vector2) -> void:
+	if not is_inside_tree():
+		return
 	var g := Glyph.new()
 	g.kind = "coin"
 	g.size = Vector2(56, 56)
@@ -656,8 +681,13 @@ func _show_summary() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(_stat(str(stats.points), NOUNS.get(wtheme, "bulles"), ""))
 	row.add_child(_stat("+%d" % stats.coins, "pièces", "coin"))
-	row.add_child(_stat("+%d" % stats.bricks, "briques", "brick"))
+	if stats.bricks > 0 or not Items.all_built(p):
+		row.add_child(_stat("+%d" % stats.bricks, "briques", "brick"))
 	v.add_child(row)
+	if stats.bonus > 0:
+		var bl := UI.label("dont +%d pièces de combos" % stats.bonus, 26, UI.ORANGE.darkened(0.15), 700)
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(bl)
 	if newly:
 		var u := UI.label("Nouvelle table débloquée sur ton chemin !", 28, UI.GREEN, 700)
 		u.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -795,7 +825,8 @@ func dev_action(key: String, val: String) -> void:
 			if b.node: b.node.queue_free()
 		bubbles.clear()
 		stats.points = 23
-		stats.coins = 23
+		stats.coins = 37
+		stats.bonus = 14
 		stats.bricks = 4
 		var all: Array = Facts.all_of(ops[0])
 		stats.mastered = [all[3], all[4]]

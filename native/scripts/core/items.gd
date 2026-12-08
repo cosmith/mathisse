@@ -89,20 +89,69 @@ const ITEMS := [
 const RARITY_LABEL := {"commun": "Commun", "rare": "Rare", "epique": "Épique", "legendaire": "Légendaire"}
 const RARITY_COLOR := {"commun": Color("#8fd3ff"), "rare": Color("#5be37d"), "epique": Color("#c77dff"), "legendaire": Color("#ffc233")}
 
-const HOUSE_STAGES := [
-	{"name": "Les fondations", "cost": 5},
-	{"name": "Les murs", "cost": 10},
-	{"name": "La porte", "cost": 8},
-	{"name": "Les fenêtres", "cost": 10},
-	{"name": "Le toit", "cost": 15},
-	{"name": "La cheminée", "cost": 10},
-	{"name": "Le jardin fleuri", "cost": 12},
-	{"name": "Un grand arbre", "cost": 12},
-	{"name": "La barrière", "cost": 15},
-	{"name": "Le drapeau", "cost": 8},
-	{"name": "Un chat", "cost": 20},
-	{"name": "Un arc-en-ciel", "cost": 25},
+## The island's chapters: the house first, then three more islands joined by bridges. A
+## chapter's first stage brings its island. Prices make the whole thing (1350 bricks) take
+## about four months at two games a day; once everything is built, games give coins only.
+const CHAPTERS := [
+	{"name": "Ma maison", "done": "Ta maison est finie !"},
+	{"name": "La ferme", "done": "Ta ferme est finie !"},
+	{"name": "Le château", "done": "Ton château est fini !"},
+	{"name": "La base de l'espace", "done": "Tout est construit !"},
 ]
+
+const HOUSE_STAGES := [
+	{"name": "Les fondations", "cost": 5, "ch": 0},
+	{"name": "Les murs", "cost": 10, "ch": 0},
+	{"name": "La porte", "cost": 8, "ch": 0},
+	{"name": "Les fenêtres", "cost": 10, "ch": 0},
+	{"name": "Le toit", "cost": 15, "ch": 0},
+	{"name": "La cheminée", "cost": 10, "ch": 0},
+	{"name": "Le jardin fleuri", "cost": 12, "ch": 0},
+	{"name": "Un grand arbre", "cost": 12, "ch": 0},
+	{"name": "La barrière", "cost": 15, "ch": 0},
+	{"name": "Le drapeau", "cost": 8, "ch": 0},
+	{"name": "Un chat", "cost": 20, "ch": 0},
+	{"name": "Un arc-en-ciel", "cost": 25, "ch": 0},
+	{"name": "L'île de la ferme", "cost": 25, "ch": 1},
+	{"name": "Le potager", "cost": 30, "ch": 1},
+	{"name": "La mare aux canards", "cost": 30, "ch": 1},
+	{"name": "La grange", "cost": 45, "ch": 1},
+	{"name": "Les poules", "cost": 35, "ch": 1},
+	{"name": "La balançoire", "cost": 35, "ch": 1},
+	{"name": "Le moulin", "cost": 50, "ch": 1},
+	{"name": "Le tracteur", "cost": 50, "ch": 1},
+	{"name": "L'île du château", "cost": 35, "ch": 2},
+	{"name": "Les remparts", "cost": 50, "ch": 2},
+	{"name": "Les tours", "cost": 60, "ch": 2},
+	{"name": "Le donjon", "cost": 65, "ch": 2},
+	{"name": "La grande porte", "cost": 45, "ch": 2},
+	{"name": "Les bannières", "cost": 40, "ch": 2},
+	{"name": "Le coffre au trésor", "cost": 50, "ch": 2},
+	{"name": "Le dragon", "cost": 75, "ch": 2},
+	{"name": "L'île de l'espace", "cost": 50, "ch": 3},
+	{"name": "Le télescope", "cost": 60, "ch": 3},
+	{"name": "Le robot", "cost": 70, "ch": 3},
+	{"name": "Les planètes", "cost": 80, "ch": 3},
+	{"name": "La tour de lancement", "cost": 90, "ch": 3},
+	{"name": "La fusée", "cost": 130, "ch": 3},
+]
+
+
+## True once every stage of every island is built: from then on, games give no more bricks.
+static func all_built(p: Dictionary) -> bool:
+	return int(p.get("house", 0)) >= HOUSE_STAGES.size()
+
+
+## Index of the first stage of a chapter, and its number of stages.
+static func chapter_start(ch: int) -> int:
+	for i in HOUSE_STAGES.size():
+		if HOUSE_STAGES[i].ch == ch:
+			return i
+	return HOUSE_STAGES.size()
+
+
+static func chapter_size(ch: int) -> int:
+	return HOUSE_STAGES.filter(func(s): return s.ch == ch).size()
 
 
 static func rarity(price: int) -> String:

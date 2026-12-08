@@ -1,5 +1,7 @@
 extends Screen
-## "Ma maison": the house on its floating island, built part by part with bricks.
+## "Ma maison": the house on its floating island, built part by part with bricks, then the farm,
+## the castle and the space base on more islands. The camera looks at the island being built;
+## a tap on another island turns the camera to it.
 
 var _house: House3D
 var _avatar: Avatar3D
@@ -11,6 +13,7 @@ var _card: Control
 var _hint: Label
 var _cur: Control
 var _touch_moved := 0.0
+var _focus := 0 # island the camera looks at (-1: all of them)
 
 
 func make_stage() -> Node3D:
@@ -20,9 +23,9 @@ func make_stage() -> Node3D:
 	root.add_child(bg)
 	var r := Scenery.rng(8)
 	for i in 8:
-		Scenery.cloud(bg, Vector3(r.randf_range(-16, 16), r.randf_range(-6, 6), r.randf_range(-24, -12)), r.randf_range(1.4, 2.6), i + 40)
+		Scenery.cloud(bg, Vector3(r.randf_range(-24, 24), r.randf_range(-6, 8), r.randf_range(-40, -28)), r.randf_range(2.0, 3.4), i + 40)
 	for i in 3:
-		Scenery.island(bg, r.randf_range(0.8, 1.4), Vector3(r.randf_range(-12, 12), r.randf_range(-3, 4), r.randf_range(-20, -14)), i + 90)
+		Scenery.island(bg, r.randf_range(0.8, 1.4), Vector3(r.randf_range(-22, 22), r.randf_range(-4, 6), r.randf_range(-34, -26)), i + 90)
 	_house = House3D.new()
 	var p := Store.current()
 	_house.setup(int(p.house), Color(str(p.avatar.color)))
@@ -34,7 +37,38 @@ func make_stage() -> Node3D:
 	_pivot = Node3D.new()
 	root.add_child(_pivot)
 	_cam = Gfx.camera(_pivot, 44, Vector3(0, 3.6, 10.0), Vector3(0, -0.6, 0))
+	_focus = -1 if Items.all_built(p) else int(Items.HOUSE_STAGES[int(p.house)].ch)
+	_look(_focus, false)
 	return root
+
+
+## Turns the camera to an island (-1: zoom out to see every built island). An island that is
+## still a hologram is seen from further away, with the house, so that it makes sense.
+func _look(ch: int, animate := true) -> void:
+	_focus = ch
+	var at: Vector3 = House3D.ISLANDS[ch] if ch >= 0 else Vector3(0, 0.8, -4.0)
+	var cam := Vector3(0, 3.6, 10.0)
+	var look := Vector3(0, -0.6, 0)
+	if ch == 3:
+		cam = Vector3(0, 4.2, 10.5)
+	if ch > 0 and int(profile().house) <= Items.chapter_start(ch):
+		at = at.lerp(House3D.ISLANDS[0], 0.45)
+		cam = Vector3(0, 6.0, 17.0)
+		look = Vector3(0, -0.4, 0)
+	elif ch < 0:
+		cam = Vector3(0, 9.5, 27.0)
+		look = Vector3(0, 0.6, 0)
+	if not animate:
+		_pivot.position = at
+		_cam.transform = Transform3D(Basis.looking_at(look - cam), cam)
+		return
+	var from := _cam.position
+	var from_look := from + (-_cam.transform.basis.z) * from.length()
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_pivot, "position", at, 0.9)
+	tw.tween_method(func(k: float):
+		var c := from.lerp(cam, k)
+		_cam.transform = Transform3D(Basis.looking_at(from_look.lerp(look, k) - c), c), 0.0, 1.0, 0.9)
 
 
 func build() -> void:
@@ -45,7 +79,7 @@ func build() -> void:
 	var title := UI.label("La maison de %s" % p.name, 42, Color.WHITE, 700, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
-	_hint = UI.label("Fais tourner la maison avec ton doigt", 24, Color.WHITE, 600, true)
+	_hint = UI.label("Fais tourner la maison avec ton doigt" if int(p.house) <= 12 else "Fais tourner avec ton doigt, touche une île pour la voir", 24, Color.WHITE, 600, true)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_hint)
 	create_tween().tween_property(_hint, "modulate:a", 0.0, 0.8).set_delay(4.0)
@@ -67,17 +101,21 @@ func _fill_card() -> void:
 	var v := UI.vbox(12)
 	var n := int(p.house)
 	if n >= Items.HOUSE_STAGES.size():
-		var t := UI.label("Ta maison est finie !", 40, UI.INK, 700)
+		var t := UI.label("Tout est construit, bravo !", 40, UI.INK, 700)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(t)
-		var h := UI.label("Touche le chat… et toi-même !", 26, Color(UI.INK, 0.6), 600)
+		var h := UI.para("Tes îles sont finies : maintenant tes parties te donnent des pièces pour la boutique. Touche une île pour la regarder.", 24)
 		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(h)
 	else:
 		var next: Dictionary = Items.HOUSE_STAGES[n]
+		var ch: int = next.ch
+		var first := Items.chapter_start(ch)
+		var count := Items.chapter_size(ch)
 		var dots := UI.hbox(6)
 		dots.alignment = BoxContainer.ALIGNMENT_CENTER
-		for i in Items.HOUSE_STAGES.size():
+		for k in count:
+			var i := first + k
 			var d := Panel.new()
 			d.custom_minimum_size = Vector2(28 if i == n else 18, 18)
 			var sb := StyleBoxFlat.new()
@@ -88,7 +126,7 @@ func _fill_card() -> void:
 		v.add_child(dots)
 		var row := UI.hbox(10)
 		var info := UI.vbox(0)
-		info.add_child(UI.label("Étape %d/%d · la prochaine, en bleu" % [n + 1, Items.HOUSE_STAGES.size()], 22, Color(UI.INK, 0.55), 600))
+		info.add_child(UI.label("%s · étape %d/%d" % [Items.CHAPTERS[ch].name, n - first + 1, count], 22, Color(UI.INK, 0.55), 600))
 		info.add_child(UI.label(next.name, 38, UI.INK, 700))
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
@@ -141,10 +179,17 @@ func _build_next() -> void:
 	parent.add_child(new_cur)
 	parent.move_child(new_cur, idx)
 	_cur = new_cur
-	if p.house >= Items.HOUSE_STAGES.size():
+	var ch: int = Items.HOUSE_STAGES[n].ch
+	var chapter_done: bool = p.house >= Items.HOUSE_STAGES.size() or int(Items.HOUSE_STAGES[p.house].ch) != ch
+	if chapter_done:
 		await get_tree().create_timer(0.8).timeout
-		Fx.confetti(_house, Vector3(0, 4, 0), 6.0)
+		Fx.confetti(_house, House3D.ISLANDS[ch] + Vector3(0, 4, 0), 6.0)
 		Sfx.play("star")
+		toast(Items.CHAPTERS[ch].done, UI.GREEN)
+		# Then show the next island (as a hologram), or everything at the very end.
+		await get_tree().create_timer(2.2).timeout
+		if is_inside_tree():
+			_look(-1 if Items.all_built(p) else ch + 1)
 
 
 func _on_input(e: InputEvent) -> void:
@@ -172,6 +217,23 @@ func _tap(pos: Vector2) -> void:
 	if _ray_hits(from, dir, _avatar.global_position + Vector3(0, 0.6, 0), 0.8):
 		Sfx.play("jump")
 		_avatar.jump()
+		return
+	# A tap on another island that is built (or being built) turns the camera to it.
+	var p := profile()
+	var best := -2
+	var best_t := INF
+	for ch in House3D.ISLANDS.size():
+		var start := Items.chapter_start(ch)
+		if ch == _focus or int(p.house) < start:
+			continue
+		var c: Vector3 = _house.global_position + House3D.ISLANDS[ch]
+		var t := (c - from).dot(dir)
+		if t > 0 and (from + dir * t).distance_to(c) < float(House3D.ISLAND_RADII[ch]) and t < best_t:
+			best = ch
+			best_t = t
+	if best >= 0:
+		Sfx.play("whoosh")
+		_look(best)
 
 
 func _ray_hits(from: Vector3, dir: Vector3, center: Vector3, r: float) -> bool:
@@ -200,3 +262,5 @@ func dev_action(key: String, _val: String) -> void:
 		if n < Items.HOUSE_STAGES.size():
 			p.bricks = int(p.bricks) + int(Items.HOUSE_STAGES[n].cost) + 5
 		_build_next()
+	elif key == "look":
+		_look(int(_val))
