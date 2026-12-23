@@ -119,7 +119,16 @@ jobs:
           godot --headless --import || true
           for i in 1 2 3; do
             rm -f build/mathisse.apk
-            gd 25m --install-android-build-template --export-release Android build/mathisse.apk || true
+            gd 25m --install-android-build-template --export-release Android build/mathisse.apk &
+            pid=$!
+            # Done when Godot quits, or when the APK is complete and has not changed for a minute.
+            while kill -0 $pid 2>/dev/null; do
+              sleep 5
+              if [ -n "$(find build/mathisse.apk -mmin +1 2>/dev/null)" ] && unzip -tq build/mathisse.apk; then
+                echo "Godot hangs after the export: stopped."; pkill -KILL -x godot; break
+              fi
+            done
+            wait $pid || true
             unzip -tq build/mathisse.apk && break
             sleep 30
           done

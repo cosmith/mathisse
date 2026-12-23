@@ -207,7 +207,8 @@ static func bake(main: Main) -> void:
 	ResourceSaver.save(scene, DIR + "texts.tscn")
 	holder.free()
 	print("BAKED %d materials, %d kinds of text" % [i, texts.size()])
-	tree.quit()
+	# Godot sometimes hangs when it quits with a software graphics card, as on the build machine.
+	OS.kill(OS.get_process_id())
 
 
 ## Two materials with the same key use the same program.

@@ -36,31 +36,6 @@ static func _under_mesh(radius: float, seed_v: int) -> Mesh:
 	return Gfx._cached("isl_under|%.2f|%d" % [radius, seed_v], func(): return _island_under(radius, radius * 1.05, seed_v))
 
 
-## Makes the big meshes of the path and the house ahead of time, one per frame while the
-## player chooses who is playing, so that these screens open without a pause.
-static func warm(tree: SceneTree) -> void:
-	var isles := [[4.4, 77, false], [3.6, 81, false], [4.0, 82, false], [3.6, 83, true]]
-	for i in 10:
-		isles.append([1.12, 60 + i, i / 2 != 1])
-	var jobs: Array[Callable] = []
-	for d in isles:
-		jobs.append(func(): _top_mesh(d[0], d[1], d[2]))
-		jobs.append(func(): _under_mesh(d[0], d[1]))
-	for d in [[1.3, 2], [1.4, 3], [2.15, 5], [1.35, 3]]:
-		jobs.append(func():
-			var n := Node3D.new()
-			Scenery.tree(n, Vector3.ZERO, d[0], d[1])
-			n.free())
-	for i in 9:
-		jobs.append(func():
-			var n := Node3D.new()
-			cloud(n, Vector3.ZERO, 1.0, i)
-			n.free())
-	for j in jobs:
-		await tree.process_frame
-		j.call()
-
-
 static func moon_ground(color: Color) -> ShaderMaterial:
 	return Surf._m("moon|" + color.to_html(), Shaders.MOON, {"noise_tex": Surf.NOISE_TEX, "base": color})
 
