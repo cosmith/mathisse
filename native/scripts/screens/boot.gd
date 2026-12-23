@@ -47,3 +47,4 @@ func _start() -> void:
 	else:
 		await get_tree().create_timer(0.3).timeout
 	main.go("profiles")
+	Scenery.warm(get_tree())

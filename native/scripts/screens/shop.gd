@@ -35,8 +35,8 @@ func make_stage() -> Node3D:
 	var root := Node3D.new()
 	root.add_child(Env.make("shop"))
 	# Podium with a glowing rim, soft floor fading into the dark, beams of light behind.
-	Gfx.lathe(root, [Vector2(0.0, -0.35), Vector2(1.32, -0.35), Vector2(1.36, -0.3), Vector2(1.36, -0.05), Vector2(1.3, 0.0), Vector2(0.0, 0.0)], Gfx.mat("#ffffff", 0.35, 0.0, 0.3), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 64, 2)
-	Gfx.torus(root, 1.3, 1.37, Gfx.glow("#ffd23f", 2.5), Vector3(0, -0.02, 0))
+	Gfx.lathe(root, [Vector2(0.0, -0.35), Vector2(1.32, -0.35), Vector2(1.36, -0.3), Vector2(1.36, -0.05), Vector2(1.3, 0.0), Vector2(0.0, 0.0)], Gfx.mat("#e9e4fb", 0.4, 0.0, 0.1), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 64, 2)
+	Gfx.torus(root, 1.3, 1.37, Gfx.glow("#ffd23f", 0.8), Vector3(0, -0.02, 0))
 	Gfx.lathe(root, [Vector2(0.0, -0.5), Vector2(1.7, -0.5), Vector2(1.75, -0.45), Vector2(1.7, -0.35), Vector2(0.0, -0.35)], Gfx.mat("#7b5cff", 0.5), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 64, 2)
 	var floor_m := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -54,7 +54,7 @@ func make_stage() -> Node3D:
 		sp.name = "Sparkle"
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 5, 2.5)
-	spot.light_energy = 6.0
+	spot.light_energy = 2.6
 	spot.spot_range = 12
 	spot.spot_angle = 28
 	spot.shadow_enabled = true

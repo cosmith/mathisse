@@ -106,7 +106,7 @@ func _build_world() -> void:
 	var unlocked := Progress.unlocked_tables(p, _op)
 	var n := Facts.TABLE_ORDER.size()
 	# The trail.
-	var pts: Array = [Vector3(0, -1.0, 0.0)]
+	var pts: Array = [Vector3(0.9, -9.0, 0.0), Vector3(-0.6, -4.5, 0.0), Vector3(-0.2, -1.6, 0.0)]
 	for i in n:
 		pts.append(_node_pos(i) + Vector3(0, 0, -0.05))
 	pts.append(Vector3(0, _node_pos(n - 1).y + 2.0, 0))
@@ -115,11 +115,15 @@ func _build_world() -> void:
 		var st := Progress.table_stats(p, _op, Facts.TABLE_ORDER[i])
 		if st.mastered < 10:
 			all_done = false
-	var lit_to := pts.size() - 1 if all_done else unlocked.size()
-	Gfx.tube(_world, pts, 0.2, Gfx.mat("#f1ddb0", 0.8, 0.0, 0.2), 10, 8).scale = Vector3(1, 1, 0.35)
+	var lit_to := pts.size() - 1 if all_done else unlocked.size() + 2
+	# A flat ribbon with a darker edge; the part already walked shines. All of it stays behind
+	# the medallions.
+	Gfx.tube(_world, pts, 0.24, Gfx.mat("#d9b67c", 0.85, 0.0, 0.1), 12, 8).scale = Vector3(1, 1, 0.2)
+	Gfx.tube(_world, pts, 0.19, Gfx.mat("#fff0cf", 0.8, 0.0, 0.1), 12, 8).scale = Vector3(1, 1, 0.33)
 	if lit_to >= 1:
-		var lit := Gfx.tube(_world, pts.slice(0, lit_to + 1), 0.12, Gfx.glow("#ffd23f", 1.2), 8, 8)
-		lit.position.z = 0.08
+		var lit := Gfx.tube(_world, pts.slice(0, lit_to + 1), 0.12, Gfx.glow("#ffc62e", 0.3), 10, 8)
+		lit.scale = Vector3(1, 1, 0.3)
+		lit.position.z = 0.045
 	# Stops.
 	var current := -1 if all_done else unlocked.size() - 1
 	for i in n:
@@ -146,29 +150,31 @@ func _build_world() -> void:
 
 
 func _make_stop(s: Dictionary, is_current: bool) -> void:
-	var n := Gfx.node(_world, s.pos)
+	var n := Gfx.node(_world, s.pos + Vector3(0, 0, 0.16))
 	var done: bool = s.mastered == 10
 	var col := Color("#b8c0cc")
 	if s.unlocked:
 		col = UI.GREEN if done else (UI.ORANGE if is_current else UI.BLUE)
 	# Base and medallion.
-	Gfx.cyl(n, 0.68, 0.72, 0.2, Gfx.mat(col.darkened(0.3), 0.5), Vector3(0, 0, -0.08), Vector3(90, 0, 0), 40)
-	Gfx.cyl(n, 0.6, 0.6, 0.22, Gfx.mat(col, 0.35, 0.0, 0.3), Vector3(0, 0, 0), Vector3(90, 0, 0), 40)
+	Gfx.lathe(n, [Vector2(0.0, -0.15), Vector2(0.7, -0.15), Vector2(0.72, -0.1), Vector2(0.7, -0.02), Vector2(0.66, 0.01), Vector2(0.0, 0.01)], Gfx.mat(col.darkened(0.28), 0.5, 0.0, 0.1), Vector3.ZERO, Vector3(90, 0, 0), Vector3.ONE, 56, 3)
+	Gfx.lathe(n, [Vector2(0.0, 0.0), Vector2(0.6, 0.0), Vector2(0.6, 0.06), Vector2(0.57, 0.1), Vector2(0.52, 0.112), Vector2(0.0, 0.112)], Gfx.mat(col, 0.35, 0.0, 0.2), Vector3.ZERO, Vector3(90, 0, 0), Vector3.ONE, 56, 3)
+	Gfx.torus(n, 0.505, 0.535, Gfx.mat(col.lightened(0.45), 0.4, 0.0, 0.1), Vector3(0, 0, 0.112), Vector3(90, 0, 0), Vector3(1, 0.6, 1))
 	# Progress ring: known (blue) and mastered (green) around the medallion.
 	if s.unlocked:
 		_arc(n, 0.78, float(s.known) / 10.0, Color("#6ec6ff"), 0.07)
-		_arc(n, 0.78, float(s.mastered) / 10.0, Color("#41d17a"), 0.075)
+		_arc(n, 0.78, float(s.mastered) / 10.0, Color("#41d17a"), 0.078)
 		var label := Gfx.text3d(n, Facts.table_label(_op, s.n), 150, Color.WHITE, col.darkened(0.45), Vector3(0, 0, 0.13))
 		label.pixel_size = 0.0035
 		var stars := [s.known >= 4, s.known >= 8, s.mastered == 10]
 		for k in 3:
 			var a := deg_to_rad(90.0 + (1 - k) * 34.0)
 			var on: bool = stars[k]
-			var sm: Material = Gfx.glow("#ffd23f", 1.4) if on else Gfx.mat(Color("#dfe6f0"), 0.6)
-			var star := Gfx.slab(n, Gfx.star_pts(0.19 if k == 1 else 0.16), 0.07, sm, Vector3(cos(a) * 1.05, sin(a) * 1.05 - 0.04, 0.12), Vector3(0, 0, (1 - k) * 18.0))
+			var at := Vector3(cos(a) * 1.07, sin(a) * 1.07 - 0.02, 0.1)
+			var tilt := Vector3(0, 0, (1 - k) * 18.0)
+			var sz := 0.2 if k == 1 else 0.17
+			Gfx.puffy(n, Gfx.star_pts(sz * 1.28, 0.52), 0.06, Gfx.mat("#d98e00" if on else "#a4afc0", 0.5, 0.0, 0.1), at - Vector3(0, 0, 0.03), tilt)
+			var star := Gfx.puffy(n, Gfx.star_pts(sz, 0.52), 0.12, Gfx.glow("#ffd23f", 0.35) if on else Gfx.mat(Color("#eaeff6"), 0.6, 0.0, 0.1), at, tilt)
 			star.name = "Star%d" % k
-			if on:
-				Gfx.slab(n, Gfx.star_pts(0.235 if k == 1 else 0.2), 0.04, Gfx.mat("#e09b00", 0.5), Vector3(cos(a) * 1.05, sin(a) * 1.05 - 0.04, 0.09), Vector3(0, 0, (1 - k) * 18.0))
 	else:
 		_lock(n)
 	if is_current:
@@ -186,78 +192,126 @@ func _arc(parent: Node3D, r: float, k: float, col: Color, w: float) -> void:
 	for i in steps + 1:
 		var a := PI / 2 - TAU * k * i / steps
 		pts.append(Vector3(cos(a) * r, sin(a) * r, 0.06))
-	Gfx.tube(parent, pts, w, Gfx.glow(col, 0.6), 8, 2)
+	Gfx.tube(parent, pts, w, Gfx.glow(col, 0.25), 10, 2)
 
 
 func _lock(n: Node3D) -> void:
-	var gold := Gfx.mat("#ffc233", 0.3, 0.8)
+	var gold := Gfx.mat("#ffc233", 0.35, 0.35)
 	Gfx.rbox(n, Vector3(0.48, 0.38, 0.16), gold, Vector3(0, -0.08, 0.16), Vector3.ZERO, 0.4)
 	var pts := []
 	for i in 13:
 		var a := PI * i / 12.0
 		pts.append(Vector3(cos(a) * 0.16, 0.1 + sin(a) * 0.2, 0.16))
-	Gfx.tube(n, pts, 0.045, Gfx.mat("#c0c8d4", 0.3, 0.9), 8, 2)
+	Gfx.tube(n, pts, 0.045, Gfx.mat("#dde4ee", 0.3, 0.4), 8, 2)
 	Gfx.sphere(n, 0.05, Gfx.mat("#7a4a00", 0.5), Vector3(0, -0.06, 0.25))
 
 
 func _trophy(pos: Vector3, won: bool) -> void:
 	var n := Gfx.node(_world, pos)
-	var gold := Gfx.mat("#ffc233", 0.2, 1.0) if won else Gfx.mat("#ffd96b", 0.35, 0.6)
-	Gfx.cyl(n, 0.32, 0.38, 0.18, Gfx.mat("#8a5a3b", 0.6), Vector3(0, -0.5, 0))
-	Gfx.cyl(n, 0.07, 0.1, 0.35, gold, Vector3(0, -0.25, 0))
-	Gfx.cyl(n, 0.42, 0.16, 0.55, gold, Vector3(0, 0.2, 0), Vector3.ZERO, 32)
+	var gold := Gfx.mat("#ffc233", 0.22, 0.6) if won else Gfx.mat("#ffd45e", 0.35, 0.35)
+	Gfx.lathe(n, [Vector2(0.0, -0.62), Vector2(0.36, -0.62), Vector2(0.36, -0.48), Vector2(0.3, -0.44), Vector2(0.0, -0.44)], Surf.wood("#9a6440"), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 40, 2)
+	Gfx.lathe(n, [Vector2(0.24, -0.44), Vector2(0.09, -0.34), Vector2(0.07, -0.2), Vector2(0.12, -0.1), Vector2(0.32, 0.06), Vector2(0.41, 0.3), Vector2(0.43, 0.5), Vector2(0.39, 0.5), Vector2(0.34, 0.2), Vector2(0.0, 0.05)], gold, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 48, 4)
 	for s in [-1, 1]:
-		Gfx.torus(n, 0.1, 0.15, gold, Vector3(0.45 * s, 0.25, 0), Vector3(90, 0, 0))
+		Gfx.tube(n, [Vector3(0.40 * s, 0.4, 0), Vector3(0.6 * s, 0.4, 0), Vector3(0.6 * s, 0.17, 0), Vector3(0.35 * s, 0.08, 0)], 0.04, gold, 10, 5)
+	Gfx.puffy(n, Gfx.star_pts(0.15, 0.5), 0.06, Gfx.glow("#fff3b8", 0.25), Vector3(0, 0.27, 0.41), Vector3(-12, 0, 0))
 	Shaders.puff(n, 3.0, Color(1.0, 0.85, 0.3, 0.5 if won else 0.25), Vector3(0, 0, -0.3), true, 2.0)
 	var t := Gfx.text3d(n, "Toutes les tables !" if won else "Le trésor", 72, Color.WHITE, Color("#d48806"), Vector3(0, 0.85, 0.1))
 	t.pixel_size = 0.004
 
 
 func _decor() -> void:
+	# Beach at the bottom: the sea behind a bank of sand.
 	var r := Scenery.rng(3)
-	var band := STEP * 2.0
-	# Beach: water and sand, palm trees.
-	var water := Gfx.box(_decor_root, Vector3(40, 0.2, 10), Shaders.material(Shaders.WATER, {"deep": Color("#1386c9"), "shallow": Color("#5fd0f2")}), Vector3(0, -1.2, -6))
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Gfx.box(_decor_root, Vector3(40, 0.6, 3), Gfx.mat("#f3dca4", 0.9), Vector3(0, -1.1, -1.5))
-	Gfx.box(_decor_root, Vector3(40, 10, 1), Gfx.mat("#f3dca4", 0.9), Vector3(0, -6.4, -0.6))
-	for k in 8:
-		var sx := r.randf_range(0.8, 3.8) * (1 if k % 2 else -1)
-		var col := Color.from_hsv(r.randf_range(0.0, 0.1), 0.6, 1.0)
-		Gfx.puffy(_decor_root, Gfx.star_pts(r.randf_range(0.16, 0.24), 0.5), 0.06, Gfx.mat(col, 0.7), Vector3(sx, r.randf_range(-6.5, -2.0), -0.05), Vector3(0, 0, r.randf() * 72))
-	for x in [-4.2, 4.4]:
-		_palm(Vector3(x, -0.8, -2.5), r)
-	# Meadow, volcano, snow and space bands: things on both sides of the trail.
-	for i in 10:
-		var y := r.randf_range(band * 0.9, band * 1.9)
-		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
-		if i < 5:
-			Scenery.tree(_decor_root, Vector3(x, y, -3.5), r.randf_range(1.2, 1.8), i)
-		else:
-			Scenery.flower(_decor_root, Vector3(x * 0.7, y, -1.5), Color.from_hsv(r.randf(), 0.6, 1.0), 2.0)
-	for i in 6:
-		var y := r.randf_range(band * 2.0, band * 2.9)
-		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
-		Gfx.cyl(_decor_root, 0.3, 1.2, 1.4, Gfx.mat("#6b3a30", 0.9), Vector3(x, y, -4), Vector3.ZERO, 12)
-		Gfx.cyl(_decor_root, 0.28, 0.28, 0.06, Gfx.glow("#ff6a1a", 3.0), Vector3(x, y + 0.72, -4), Vector3.ZERO, 12)
+	var water := MeshInstance3D.new()
+	var wm := PlaneMesh.new()
+	wm.size = Vector2(60, 11)
+	water.mesh = wm
+	water.material_override = Shaders.water(Color("#1386c9"), Color("#5fd0f2"))
+	water.position = Vector3(0, -1.25, -8)
+	_decor_root.add_child(water)
+	var sand := Surf._m("path_sand", Shaders.SAND_WALL, {"noise_tex": Surf.NOISE_TEX})
+	Gfx.rbox(_decor_root, Vector3(40, 14, 2.4), sand, Vector3(0, -8.0, -1.42), Vector3.ZERO, 0.5)
+	var spots := [Vector2(-2.6, -1.9), Vector2(2.3, -2.5), Vector2(-1.5, -3.5), Vector2(3.2, -4.1), Vector2(-3.1, -5.0), Vector2(1.3, -5.3), Vector2(-0.6, -6.6), Vector2(2.7, -6.9)]
+	for k in spots.size():
+		var col: Color = [Color("#ff7a6b"), Color("#ffb04d"), Color("#ff8fb8"), Color("#f9e27a")][k % 4]
+		Gfx.puffy(_decor_root, Gfx.star_pts(0.24 - 0.02 * (k % 3), 0.5), 0.1, Surf._m("coral|" + col.to_html(), Shaders.CORAL, {"noise_tex": Surf.NOISE_TEX, "base": col}), Vector3(spots[k].x, spots[k].y, -0.18), Vector3(0, 0, r.randf() * 72))
+	# One small island across from each stop, in the style of its world: two stops per world.
+	for i in Facts.TABLE_ORDER.size():
+		var sp := _node_pos(i)
+		var side := -1.0 if sp.x > 0.0 else 1.0
+		_isle(Vector3(side * 3.8, sp.y - 0.35, -4.2), mini(i / 2, 4), i)
+	# Clouds far behind, between the islands; planets at the top.
 	for i in 8:
-		var y := r.randf_range(band * 3.0, band * 3.9)
-		var x := r.randf_range(3.0, 6.0) * (1 if i % 2 else -1)
-		Scenery.pine(_decor_root, Vector3(x, y - 0.6, -3.5), r.randf_range(1.2, 1.9), Color("#2f7a6a"), true)
-	var planet := Gfx.sphere(_decor_root, 1.0, Gfx.mat("#ff9a6b", 0.7), Vector3(-4.6, band * 4.9 + 1.0, -6), Vector3.ONE, Vector3.ZERO, 32)
-	Gfx.torus(_decor_root, 1.3, 1.8, Gfx.mat(Color(1.0, 0.85, 0.7, 0.8), 0.6), planet.position, Vector3(70, 0, 15), Vector3(1, 0.05, 1))
-	Gfx.sphere(_decor_root, 0.7, Gfx.mat("#cfd8ff", 0.8), Vector3(4.6, band * 4.3, -5), Vector3.ONE, Vector3.ZERO, 24)
-	for i in 6:
-		Scenery.cloud(_decor_root, Vector3(r.randf_range(-6, 6), r.randf_range(band * 0.6, band * 3.6), -7), r.randf_range(0.8, 1.4), i)
+		var y := 1.4 + i * STEP
+		var x := (-3.6 if _node_pos(i).x < 0.0 else 3.6) + r.randf_range(-0.6, 0.6)
+		Scenery.cloud(_decor_root, Vector3(x, y, -8), r.randf_range(0.8, 1.15), i)
+	var band := STEP * 2.0
+	var planet := Gfx.node(_decor_root, Vector3(-3.4, band * 4.0 + 1.9, -8), Vector3(0, 0, -14))
+	Gfx.sphere(planet, 0.75, House3D._planet("#ffb27a", "#f0784f"), Vector3.ZERO, Vector3.ONE, Vector3.ZERO, 40)
+	var ring := MeshInstance3D.new()
+	var rm := PlaneMesh.new()
+	rm.size = Vector2.ONE * 3.2
+	ring.mesh = rm
+	ring.material_override = Shaders.material(Shaders.RING)
+	ring.rotation_degrees = Vector3(16, 0, 0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	planet.add_child(ring)
+	Gfx.sphere(_decor_root, 0.5, House3D._planet("#4fa8f0", "#7fe0c0"), Vector3(3.9, band * 5.0 + 1.5, -8), Vector3.ONE, Vector3(0, 0, 18), 32)
 
 
-func _palm(pos: Vector3, r: RandomNumberGenerator) -> void:
-	var n := Gfx.node(_decor_root, pos)
-	Gfx.tube(n, [Vector3.ZERO, Vector3(0.2, 1.0, 0), Vector3(0.5, 2.0, 0)], [0.14, 0.11, 0.08], Gfx.mat("#a8753d", 0.9), 8, 4)
-	for k in 6:
-		var a := TAU * k / 6.0
-		var leaf := Gfx.smooth_pts([Vector2(0, 0), Vector2(0.6, 0.15), Vector2(1.3, -0.2), Vector2(0.6, -0.05)], 4)
-		Gfx.slab(n, leaf, 0.03, Gfx.mat("#3fb35b", 0.7), Vector3(0.5, 2.0, 0), Vector3(0, rad_to_deg(a), -20))
+func _isle(pos: Vector3, kind: int, i: int) -> void:
+	var rad := 1.12
+	var grassy := kind == 1
+	var isl := Scenery.island(_decor_root, rad, pos, 60 + i, Color("#7ddc55") if grassy else Color("#c3c9ec"), [Vector3(0, 0, 0.3)], not grassy)
+	isl.rotation_degrees.x = 7
+	isl.scale = Vector3.ONE * 0.78 # an island and what stands on it fit between two stops
+	var top := isl.get_node("Top") as MeshInstance3D
+	var under := isl.get_node("Under") as MeshInstance3D
+	var r := Scenery.rng(i + 5)
+	match kind:
+		0:
+			top.material_override = Surf._m("path_sand", Shaders.SAND_WALL, {"noise_tex": Surf.NOISE_TEX})
+			under.material_override = Surf.earth("#d9a76a", rad)
+			_palm(isl, Vector3(-0.15, 0, -0.2), 0.88 + 0.07 * (i % 2))
+			Scenery.rock(isl, Vector3(0.62, 0, 0.3), 0.17, Color("#c3b9a8"), i + 1)
+			Gfx.puffy(isl, Gfx.star_pts(0.15, 0.5), 0.07, Surf._m("coral|ff7a6bff", Shaders.CORAL, {"noise_tex": Surf.NOISE_TEX, "base": Color("#ff7a6b")}), Vector3(-0.35, 0.03, 0.62), Vector3(-90, 20, 0))
+		1:
+			Scenery.tree(isl, Vector3(-0.1, 0, -0.2), 1.3 + 0.1 * (i % 2), i)
+			for k in 3:
+				Scenery.flower(isl, Vector3([-0.62, 0.35, 0.72][k], 0, [0.42, 0.62, 0.15][k]), [Color("#ff6fa8"), Color("#ffd23f"), Color("#ffffff")][k], 1.25)
+		2:
+			top.material_override = Surf._m("path_ash", Shaders.STONE, {"noise_tex": Surf.NOISE_TEX, "base": Color("#8a646c")})
+			under.material_override = Surf.earth("#7a4a4a", rad)
+			GameWorld.vent(isl, Vector3(-0.2, 0, -0.05), 0.95)
+			GameWorld.basalt(isl, Vector3(0.68, 0, -0.1), 0.12, r, 0.25, 0.75)
+		3:
+			top.material_override = Surf._m("snow", Shaders.SNOW, {"noise_tex": Surf.NOISE_TEX})
+			under.material_override = Surf.earth("#8fb0d6", rad)
+			Scenery.pine(isl, Vector3(-0.3, 0, -0.2), 1.35, Color("#3a9080"), true)
+			Scenery.pine(isl, Vector3(0.52, 0, 0.1), 0.95, Color("#3a9080"), true)
+		_:
+			GameWorld.crystals(isl, Vector3(-0.25, 0, 0.0), 1.15, i)
+			GameWorld.crystals(isl, Vector3(0.6, 0, 0.25), 0.6, i + 1)
+			Scenery.rock(isl, Vector3(0.45, 0, -0.45), 0.2, Color("#a8a1d2"), i)
+
+
+func _palm(parent: Node3D, pos: Vector3, s: float) -> void:
+	var n := Gfx.node(parent, pos, Vector3.ZERO, Vector3.ONE * s)
+	Surf.contact(n, Vector3(0, 0.012, 0), Vector2(0.8, 0.8), 0.35)
+	var top := Vector3(0.3, 1.45, 0)
+	Gfx.tube(n, [Vector3(0, -0.02, 0), Vector3(0.06, 0.5, 0), Vector3(0.17, 1.0, 0), top], [0.11, 0.08, 0.065, 0.06], Surf.wood("#b98552", "x"), 12, 4)
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.5
+		Gfx.sphere(n, 0.075, Gfx.mat("#7a4a2c", 0.8, 0.0, 0.1), top + Vector3(cos(a) * 0.08, -0.07, sin(a) * 0.08), Vector3.ONE, Vector3.ZERO, 14)
+	# Long drooping leaves.
+	for k in 8:
+		var a := TAU * k / 8.0 + 0.2
+		var leaf := Gfx.node(n, top, Vector3(0, -rad_to_deg(a), 0))
+		var pts := []
+		for j in 7:
+			var t := j / 6.0
+			pts.append(Vector3(t * 0.85, 0.02 + sin(t * 2.6) * 0.2 - t * t * 0.42, 0))
+		Gfx.tube(leaf, pts, [0.02, 0.1, 0.13, 0.13, 0.1, 0.06, 0.005], Surf._m("palm%d" % (k % 2), Shaders.LEAFLET, {"color": [Color("#4fbf55"), Color("#3fae4c")][k % 2]}), 10, 2).scale = Vector3(1, 1, 1)
 
 
 func build() -> void:

@@ -39,6 +39,25 @@ static func build(slot: String, id: String, body_color := Color("#ff8fab")) -> N
 	return n
 
 
+## Hats that fit the round head: the body's radius at height h is about 0.275 (h = 0), 0.40
+## (-0.1), 0.47 (-0.2), 0.52 (-0.3), and its top is at h = 0.08. These stay just outside it.
+const DOME := [Vector2(0.5, -0.2), Vector2(0.455, -0.11), Vector2(0.36, 0.01), Vector2(0.225, 0.1), Vector2(0.0, 0.14)]
+
+
+## Point on the body for a face item: angles in degrees (pitch from the eyes), distance outside.
+static func _on_face(yaw: float, pitch: float, out := 0.0) -> Vector3:
+	return Avatar3D.surface(yaw, Avatar3D.EYE_PITCH + pitch, out).origin - Avatar3D.surface(0.0, Avatar3D.EYE_PITCH).origin
+
+
+## Headband going over the head from ear to ear, up to this angle from the top.
+static func _band_pts(max_deg: float, out := 0.0) -> Array:
+	var pts := []
+	for i in 13:
+		var a := deg_to_rad(lerpf(-max_deg, max_deg, i / 12.0))
+		pts.append(Vector3(sin(a) * (0.55 + out), cos(a) * (0.518 + out) - 0.42, 0.0))
+	return pts
+
+
 static func _ring_pts(r: float, n: int) -> Array:
 	var out := []
 	for i in n + 1:
@@ -63,11 +82,7 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				var e := Gfx.node(n, Vector3(0.22 * s, 0.01, 0.0), Vector3(-5, 0, -24 * s), Vector3.ONE * 1.25)
 				Gfx.lathe(e, [Vector2(0.09, 0), Vector2(0.075, 0.07), Vector2(0.03, 0.15), Vector2(0.0, 0.17)], M("#3a3346", 0.7), Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 0.45), 4, 3).rotation_degrees.y = 45
 				Gfx.lathe(e, [Vector2(0.055, 0), Vector2(0.045, 0.05), Vector2(0.015, 0.11), Vector2(0.0, 0.12)], M("#ff9fc0", 0.7), Vector3(0, 0.01, 0.025), Vector3.ZERO, Vector3(1, 1, 0.3), 4, 3).rotation_degrees.y = 45
-			var band := []
-			for i in 9:
-				var th := deg_to_rad(lerpf(-58.0, 58.0, i / 8.0))
-				band.append(Vector3(sin(th) * 0.515, cos(th) * 0.515 - 0.42, 0.0))
-			Gfx.tube(n, band, 0.022, M("#3a3346", 0.5))
+			Gfx.tube(n, _band_pts(62.0), 0.022, M("#3a3346", 0.5))
 		"bow":
 			var b := Gfx.node(n, Vector3(0.25, 0.04, 0.1), Vector3(0, 18, -30))
 			var red := M("#ff4d7d", 0.42)
@@ -79,20 +94,25 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				Gfx.tube(b, [Vector3(0.0, -0.02, 0), Vector3(0.04 * s, -0.1, 0.0), Vector3(0.07 * s, -0.16, 0.0)], [0.022, 0.02, 0.016], red)
 		"cap":
 			var blue := M("#2f7fff", 0.6)
-			Gfx.lathe(n, [Vector2(0.4, -0.2), Vector2(0.39, -0.1), Vector2(0.33, 0.0), Vector2(0.2, 0.07), Vector2(0.0, 0.09)], blue)
-			# Panels and a button.
-			for i in 3:
-				var a := PI / 2 + (i - 1) * 1.0
-				Gfx.tube(n, [Vector3(cos(a) * 0.395, -0.18, sin(a) * 0.395), Vector3(cos(a) * 0.3, 0.02, sin(a) * 0.3), Vector3(0, 0.09, 0)], 0.006, M("#1d5fd6", 0.6))
-			Gfx.sphere(n, 0.035, M("#ffd23f", 0.4), Vector3(0, 0.095, 0), Vector3(1, 0.6, 1))
+			Gfx.lathe(n, DOME, blue)
+			# Seams and a button.
+			for i in 6:
+				var a := TAU * (i + 0.5) / 6.0
+				var pts := []
+				for q in DOME:
+					pts.append(Vector3(cos(a) * (q.x + 0.003), q.y + 0.004, sin(a) * (q.x + 0.003)))
+				Gfx.tube(n, pts, 0.007, M("#1d5fd6", 0.6), 6, 4)
+			Gfx.sphere(n, 0.04, M("#ffd23f", 0.4), Vector3(0, 0.145, 0), Vector3(1, 0.6, 1))
+			Gfx.torus(n, 0.485, 0.515, M("#1d5fd6", 0.6), Vector3(0, -0.2, 0), Vector3.ZERO, Vector3(1, 0.8, 1))
 			var visor := PackedVector2Array()
-			for i in 17:
-				var a := lerpf(-1.25, 1.25, i / 16.0)
-				visor.append(Vector2(sin(a) * 0.36, cos(a) * 0.36))
-			for i in range(16, -1, -1):
-				var a := lerpf(-1.25, 1.25, i / 16.0)
-				visor.append(Vector2(sin(a) * 0.62, cos(a) * 0.55))
-			Gfx.puffy(n, visor, 0.035, M("#ffd23f", 0.55), Vector3(0, -0.17, 0), Vector3(-82, 0, 0))
+			for i in 25:
+				var a := lerpf(-1.4, 1.4, i / 24.0)
+				visor.append(Vector2(sin(a) * 0.46, cos(a) * 0.46))
+			for i in range(23, 0, -1):
+				var a := lerpf(-1.4, 1.4, i / 24.0)
+				var rr := lerpf(0.47, 0.75, pow(maxf(0.0, cos(a * PI / 2.8)), 0.7))
+				visor.append(Vector2(sin(a) * rr, cos(a) * rr))
+			Gfx.puffy(n, visor, 0.035, M("#ffd23f", 0.55), Vector3(0, -0.17, 0), Vector3(92, 0, 0))
 		"party":
 			var hat := Gfx.node(n, Vector3(0.05, -0.05, 0), Vector3(0, 0, -12))
 			Gfx.lathe(hat, [Vector2(0.17, 0), Vector2(0.12, 0.15), Vector2(0.06, 0.3), Vector2(0.0, 0.42)], Shaders.material(STRIPES, {"a": Color("#a35cff"), "b": Color("#ffd23f"), "count": 5.0}))
@@ -104,16 +124,17 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				var e := Gfx.node(n, Vector3(0.12 * s, -0.04, 0), Vector3(-8, 0, -12 * s))
 				Gfx.capsule(e, 0.065, 0.42, M("#fbf7f4", 0.7), Vector3(0, 0.2, 0), Vector3.ZERO).scale = Vector3(1, 1, 0.55)
 				Gfx.capsule(e, 0.038, 0.3, M("#ffb3cc", 0.7), Vector3(0, 0.21, 0.025), Vector3.ZERO).scale = Vector3(1, 1, 0.35)
-			Gfx.tube(n, [Vector3(-0.3, -0.18, 0), Vector3(-0.15, -0.02, 0), Vector3(0.15, -0.02, 0), Vector3(0.3, -0.18, 0)], 0.024, M("#ff8fb8", 0.5))
+			Gfx.tube(n, _band_pts(62.0), 0.024, M("#ff8fb8", 0.5))
 		"beanie":
 			var knit := Shaders.material(KNIT, {"color": Color("#ff7043")})
-			Gfx.lathe(n, [Vector2(0.43, -0.3), Vector2(0.42, -0.15), Vector2(0.36, 0.0), Vector2(0.22, 0.09), Vector2(0.0, 0.12)], knit)
-			Gfx.lathe(n, [Vector2(0.42, -0.34), Vector2(0.46, -0.3), Vector2(0.465, -0.2), Vector2(0.44, -0.15), Vector2(0.41, -0.15)], Shaders.material(KNIT, {"color": Color("#fff1e0"), "ribs": 48.0}))
-			Gfx.sphere(n, 0.1, M("#fff3e0", 1.0), Vector3(0, 0.17, 0))
+			Gfx.lathe(n, [Vector2(0.49, -0.16), Vector2(0.46, -0.08), Vector2(0.37, 0.04), Vector2(0.22, 0.13), Vector2(0.0, 0.17)], knit)
+			Gfx.lathe(n, [Vector2(0.475, -0.235), Vector2(0.52, -0.22), Vector2(0.53, -0.15), Vector2(0.51, -0.08), Vector2(0.44, -0.07)], Shaders.material(KNIT, {"color": Color("#fff1e0"), "ribs": 48.0}))
+			Gfx.sphere(n, 0.1, M("#fff3e0", 1.0), Vector3(0, 0.23, 0))
 			for i in 14:
 				var a := randf() * TAU
-				Gfx.sphere(n, 0.02, M("#fff3e0", 1.0), Vector3(cos(a) * 0.06, 0.17 + sin(a) * 0.07, sin(a) * 0.06))
+				Gfx.sphere(n, 0.02, M("#fff3e0", 1.0), Vector3(cos(a) * 0.06, 0.23 + sin(a) * 0.07, sin(a) * 0.06))
 		"flowercrown":
+			n = Gfx.node(n, Vector3(0, -0.05, 0), Vector3.ZERO, Vector3(1.2, 1.1, 1.2))
 			Gfx.torus(n, 0.285, 0.315, M("#5cae5a", 0.7), Vector3(0, 0.01, 0), Vector3(4, 0, 0), Vector3(1, 1.4, 0.95))
 			var cols := ["#ff7eb6", "#ffd23f", "#9ad0ff", "#ffffff", "#c79bff"]
 			for i in 9:
@@ -128,24 +149,22 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 					Gfx.puffy(f, _leaf_pts(0.07), 0.015, M("#5cc46b", 0.6), Vector3(0.05, -0.04, -0.01), Vector3(0, 0, -40))
 		"headphones":
 			var band := M("#3b4256", 0.35, 0.2)
-			var pts := []
-			for i in 11:
-				var a := lerpf(-PI * 0.5, PI * 0.5, i / 10.0)
-				pts.append(Vector3(sin(a) * 0.48, cos(a) * 0.2 - 0.12, 0))
-			Gfx.tube(n, pts, 0.04, band)
-			Gfx.tube(n, pts.slice(3, 8), 0.05, M("#ff6f91", 0.6))
+			var pts := _band_pts(76.0, 0.03)
+			Gfx.tube(n, pts, 0.036, band)
+			Gfx.tube(n, pts.slice(4, 9), 0.05, M("#ff6f91", 0.6))
 			for s in [-1, 1]:
-				var cup := Gfx.node(n, Vector3(0.48 * s, -0.36, 0), Vector3(0, 0, 90 * s))
+				var cup := Gfx.node(n, Vector3(0.6 * s, -0.36, 0), Vector3(0, 0, 90 * s))
 				Gfx.lathe(cup, [Vector2(0.0, -0.06), Vector2(0.12, -0.06), Vector2(0.14, -0.02), Vector2(0.135, 0.03), Vector2(0.1, 0.06), Vector2(0.0, 0.065)], M("#ff6f91", 0.4))
 				Gfx.torus(cup, 0.08, 0.13, M("#2b3142", 0.8), Vector3(0, 0.07, 0), Vector3.ZERO, Vector3(1, 0.5, 1))
 				Gfx.sphere(cup, 0.05, G("#7af0ff", 1.5), Vector3(0, -0.07, 0), Vector3(1, 0.3, 1))
 		"hat":
-			var black := M("#262a38", 0.32)
+			var black := M("#2f3447", 0.35)
+			n = Gfx.node(n, Vector3(0, 0.095, 0), Vector3(0, 0, -5), Vector3.ONE * 1.08)
 			Gfx.lathe(n, [Vector2(0.0, -0.08), Vector2(0.4, -0.08), Vector2(0.43, -0.06), Vector2(0.42, -0.04), Vector2(0.24, -0.04), Vector2(0.22, 0.05), Vector2(0.21, 0.28), Vector2(0.23, 0.34), Vector2(0.0, 0.345)], black, Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 0.92), 40, 2)
 			Gfx.lathe(n, [Vector2(0.225, -0.035), Vector2(0.228, 0.02), Vector2(0.226, 0.06)], M("#e63946", 0.45), Vector3.ZERO, Vector3.ZERO, Vector3(1.01, 1, 0.93), 40, 1)
 			Gfx.puffy(n, Gfx.circle_pts(0.045, 12), 0.03, GOLD(), Vector3(0.12, 0.015, 0.18), Vector3(0, 35, 0))
 		"chef":
-			var w := M("#ffffff", 0.85)
+			var w := M("#dfe4f0", 0.9)
 			Gfx.lathe(n, [Vector2(0.33, -0.16), Vector2(0.34, -0.05), Vector2(0.33, 0.04)], w)
 			for i in 7:
 				var a := TAU * i / 7.0
@@ -167,6 +186,7 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				Gfx.capsule(hat, 0.012, 0.15, w, Vector3(0, 0.1, 0.2), Vector3(0, 0, 50 * s)).scale = Vector3(1, 1, 0.5)
 		"cowboy":
 			var tan := M("#c98a4b", 0.75)
+			n = Gfx.node(n, Vector3(0, 0.085, 0))
 			var crown := Gfx.lathe(n, [Vector2(0.0, -0.06), Vector2(0.24, -0.06), Vector2(0.25, 0.1), Vector2(0.23, 0.22), Vector2(0.12, 0.2), Vector2(0.0, 0.16)], tan, Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 0.82))
 			crown.name = "Crown"
 			Gfx.lathe(n, [Vector2(0.24, 0.0), Vector2(0.252, 0.015), Vector2(0.252, 0.06), Vector2(0.24, 0.07)], M("#5a3a22", 0.6), Vector3(0, -0.06, 0), Vector3.ZERO, Vector3(1.0, 1, 0.83), 40, 1)
@@ -176,23 +196,27 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 			Gfx.puffy(n, Gfx.star_pts(0.05), 0.02, GOLD(), Vector3(0, -0.02, 0.215))
 		"viking":
 			var steel := STEEL()
-			Gfx.lathe(n, [Vector2(0.43, -0.28), Vector2(0.42, -0.12), Vector2(0.35, 0.0), Vector2(0.2, 0.09), Vector2(0.0, 0.12)], steel)
-			Gfx.lathe(n, [Vector2(0.43, -0.33), Vector2(0.46, -0.3), Vector2(0.46, -0.24), Vector2(0.43, -0.22)], M("#8d6e63", 0.6), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 40, 1)
-			for i in 10:
-				var a := TAU * i / 10.0
-				Gfx.sphere(n, 0.02, GOLD(), Vector3(cos(a) * 0.46, -0.27, sin(a) * 0.46))
-			Gfx.box(n, Vector3(0.05, 0.36, 0.03), GOLD(), Vector3(0, -0.05, 0.36), Vector3(-40, 0, 0))
+			Gfx.lathe(n, DOME, steel)
+			Gfx.lathe(n, [Vector2(0.475, -0.25), Vector2(0.52, -0.24), Vector2(0.53, -0.2), Vector2(0.515, -0.16), Vector2(0.47, -0.15)], M("#8d6e63", 0.6), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 48, 2)
+			for i in 12:
+				var a := TAU * (i + 0.5) / 12.0
+				Gfx.sphere(n, 0.022, GOLD(), Vector3(cos(a) * 0.525, -0.2, sin(a) * 0.525))
+			for a in [0.0, PI / 2]:
+				var arc := []
+				for q in DOME + [Vector2(-0.225, 0.1), Vector2(-0.36, 0.01), Vector2(-0.455, -0.11), Vector2(-0.49, -0.18)]:
+					arc.append(Vector3(sin(a) * q.x, q.y + 0.004, cos(a) * q.x))
+				Gfx.tube(n, arc, 0.02, GOLD(), 10, 3)
 			for s in [-1, 1]:
 				var horn := []
 				var radii := []
 				for i in 8:
 					var t := i / 7.0
-					horn.append(Vector3((0.33 + t * 0.28) * s, -0.06 + sin(t * 2.2) * 0.32, -0.02 + t * 0.05))
+					horn.append(Vector3((0.40 + t * 0.26) * s, -0.06 + sin(t * 2.2) * 0.34, -0.02 + t * 0.05))
 					radii.append(lerpf(0.075, 0.008, t))
 				Gfx.tube(n, horn, radii, M("#fff1d6", 0.45))
 		"wizard":
 			var blue := Shaders.material(STARRY, {"color": Color("#3a3ab0")})
-			var hat := Gfx.node(n, Vector3(0, -0.07, 0))
+			var hat := Gfx.node(n, Vector3(0, 0.03, 0), Vector3.ZERO, Vector3.ONE * 1.05)
 			Gfx.lathe(hat, [Vector2(0.0, -0.02), Vector2(0.5, -0.02), Vector2(0.52, 0.0), Vector2(0.48, 0.02), Vector2(0.0, 0.025)], blue, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 40, 2)
 			var cone := []
 			var radii := []
@@ -205,27 +229,37 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 			Gfx.puffy(hat, Gfx.star_pts(0.06), 0.03, G("#ffd23f", 1.6), Vector3(0.22, 0.66, -0.08), Vector3(0, 0, 20))
 		"propeller":
 			var cap := Gfx.node(n)
-			Gfx.lathe(cap, [Vector2(0.4, -0.2), Vector2(0.39, -0.1), Vector2(0.33, 0.0), Vector2(0.2, 0.07), Vector2(0.0, 0.09)], Shaders.material(QUARTERS, {"a": Color("#ff4d6d"), "b": Color("#ffd23f")}))
-			Gfx.cyl(cap, 0.015, 0.015, 0.12, STEEL(), Vector3(0, 0.15, 0))
-			var spin := Gfx.node(cap, Vector3(0, 0.21, 0))
+			Gfx.lathe(cap, DOME, Shaders.material(QUARTERS, {"a": Color("#ff4d6d"), "b": Color("#ffd23f")}))
+			Gfx.cyl(cap, 0.015, 0.015, 0.12, STEEL(), Vector3(0, 0.18, 0))
+			var spin := Gfx.node(cap, Vector3(0, 0.245, 0))
 			spin.name = "Spin"
 			for s in [-1, 1]:
 				Gfx.puffy(spin, Gfx.smooth_pts([Vector2(0.02, -0.03), Vector2(0.2, -0.05), Vector2(0.28, 0.0), Vector2(0.2, 0.05), Vector2(0.02, 0.03)], 4), 0.02, M("#ff4d6d" if s > 0 else "#4cc9f0", 0.4), Vector3.ZERO, Vector3(90, 90 - 90 * s, 0))
 			Gfx.sphere(spin, 0.035, M("#ffd23f", 0.4))
 		"knight":
 			var steel := STEEL()
-			Gfx.lathe(n, [Vector2(0.0, -0.62), Vector2(0.44, -0.6), Vector2(0.47, -0.4), Vector2(0.46, -0.2), Vector2(0.39, 0.0), Vector2(0.22, 0.1), Vector2(0.0, 0.13)], steel, Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 0.97))
-			# Visor slits.
+			Gfx.lathe(n, DOME, steel)
+			Gfx.torus(n, 0.475, 0.53, GOLD(), Vector3(0, -0.2, 0), Vector3.ZERO, Vector3(1, 0.9, 1))
+			# Slits of the visor on the brow, and a ridge from the front to the back.
 			for k in 2:
-				Gfx.rbox(n, Vector3(0.5, 0.035, 0.08), M("#1a1d29", 0.6), Vector3(0, -0.4 - k * 0.07, 0.43), Vector3.ZERO, 0.6)
-			Gfx.box(n, Vector3(0.04, 0.34, 0.05), steel, Vector3(0, -0.35, 0.46))
-			for i in 5:
-				Gfx.sphere(n, 0.016, steel, Vector3(-0.08 + i * 0.04, -0.56, 0.43))
+				var h := -0.075 - k * 0.055
+				var rr := lerpf(0.455, 0.36, (h + 0.11) / 0.12) if h > -0.11 else lerpf(0.5, 0.455, (h + 0.2) / 0.09)
+				var sl := []
+				for i in 9:
+					var a := lerpf(-0.62, 0.62, i / 8.0)
+					sl.append(Vector3(sin(a) * (rr + 0.006), h, cos(a) * (rr + 0.006)))
+				Gfx.tube(n, sl, 0.014, M("#2a3042", 0.6), 8, 3)
+			var ridge := []
+			for q in DOME + [Vector2(-0.225, 0.1), Vector2(-0.36, 0.01), Vector2(-0.455, -0.11), Vector2(-0.49, -0.18)]:
+				ridge.append(Vector3(0, q.y + 0.004, q.x))
+			Gfx.tube(n, ridge, 0.022, GOLD(), 10, 3)
+			for s in [-1, 1]:
+				Gfx.sphere(n, 0.05, GOLD(), Vector3(0.44 * s, -0.09, 0.02), Vector3(0.6, 1, 1))
 			# Plume.
 			var plume := []
 			for i in 6:
 				var t := i / 5.0
-				plume.append(Vector3(0, 0.1 + sin(t * 2.6) * 0.22, 0.05 - t * 0.48))
+				plume.append(Vector3(0, 0.13 + sin(t * 2.6) * 0.22, 0.05 - t * 0.55))
 			Gfx.tube(n, plume, [0.04, 0.08, 0.09, 0.08, 0.06, 0.02], M("#e63946", 0.85))
 		"unicorn":
 			var horn := Gfx.node(n, Vector3(0, -0.02, 0.24), Vector3(30, 0, 0))
@@ -236,11 +270,11 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 				pts.append(Vector3(sin(t * 24.0) * 0.004, t * 0.42, 0))
 				radii.append(0.075 * (1.0 - t) * (0.92 + 0.08 * sin(t * 40.0)) + 0.004)
 			Gfx.tube(horn, pts, radii, Shaders.material(PEARL, {}), 16, 3)
-			Gfx.torus(n, 0.285, 0.315, M("#ffb3d9", 0.5), Vector3(0, 0.0, 0), Vector3(10, 0, 0), Vector3(1, 1.4, 0.95))
+			Gfx.torus(n, 0.35, 0.385, M("#ffb3d9", 0.5), Vector3(0, -0.05, 0), Vector3(4, 0, 0), Vector3(1, 1.4, 0.95))
 			for s in [-1, 1]:
 				Gfx.puffy(n, _leaf_pts(0.1), 0.03, M("#ffffff", 0.6), Vector3(0.2 * s, -0.1, 0.1), Vector3(0, 30 * s, -30 * s))
 			for i in 5:
-				Gfx.sphere(n, 0.045, M(["#ff9ad5", "#a3d8ff", "#c7a8ff", "#a8ffcf", "#ffe08a"][i], 0.6), Vector3(-0.2 + i * 0.1, -0.1 + absf(i - 2) * -0.02, 0.24 - absf(i - 2) * 0.04))
+				Gfx.sphere(n, 0.045, M(["#ff9ad5", "#a3d8ff", "#c7a8ff", "#a8ffcf", "#ffe08a"][i], 0.6), Vector3(sin((i - 2) * 0.42) * 0.37, -0.055, cos((i - 2) * 0.42) * 0.35))
 		"astronaut":
 			var visor := Gfx.glass("#8fd8ff", 0.28)
 			Gfx.sphere(n, 0.64, visor, Vector3(0, -0.44, 0.02), Vector3.ONE, Vector3.ZERO, 40)
@@ -255,7 +289,6 @@ static func _head(n: Node3D, id: String, body: Color) -> void:
 			fl.name = "Float"
 			Gfx.torus(fl, 0.22, 0.27, Gfx.mat("#ffcf3a", 0.25, 0.6, 0.6), Vector3.ZERO, Vector3(8, 0, 0))
 			Gfx.torus(fl, 0.235, 0.255, G("#fff2a8", 2.0), Vector3(0, 0.012, 0), Vector3(8, 0, 0))
-			Gfx.torus(fl, 0.2, 0.29, Gfx.unshaded(Color(1, 0.9, 0.5, 0.25), true), Vector3.ZERO, Vector3(8, 0, 0), Vector3(1, 3, 1))
 		"crown":
 			_crown(n, GOLD(), ["#e63946", "#4cc9f0", "#5be37d"])
 		"diamond":
@@ -298,7 +331,7 @@ static func _face(n: Node3D, id: String) -> void:
 		"mustache":
 			var brown := M("#5a3a22", 0.85)
 			for s in [-1, 1]:
-				Gfx.tube(n, [Vector3(0.0, -0.105, 0.05), Vector3(0.07 * s, -0.125, 0.045), Vector3(0.14 * s, -0.105, 0.025), Vector3(0.19 * s, -0.06, -0.0), Vector3(0.17 * s, -0.035, -0.0)], [0.03, 0.04, 0.032, 0.016, 0.008], brown, 12, 5)
+				Gfx.tube(n, [_on_face(0, -10, 0.05), _on_face(8 * s, -12.5, 0.055), _on_face(17 * s, -10, 0.045), _on_face(24 * s, -4.5, 0.03), _on_face(22 * s, -1, 0.03)], [0.032, 0.042, 0.034, 0.018, 0.009], brown, 12, 5)
 		"sunglasses":
 			var frame := M("#1c1f2b", 0.25)
 			var lens_pts := Gfx.smooth_pts([Vector2(-0.13, 0.07), Vector2(0.12, 0.07), Vector2(0.13, -0.02), Vector2(0.06, -0.09), Vector2(-0.07, -0.09), Vector2(-0.13, -0.02)], 5)
@@ -314,7 +347,12 @@ static func _face(n: Node3D, id: String) -> void:
 			var black := M("#1a1a22", 0.6)
 			Gfx.puffy(n, Gfx.smooth_pts([Vector2(-0.11, 0.08), Vector2(0.11, 0.08), Vector2(0.12, -0.03), Vector2(0, -0.12), Vector2(-0.12, -0.03)], 4), 0.03, black, Vector3(EX, 0.0, EZ + 0.065), Vector3(0, 20, 0))
 			Gfx.puffy(n, Gfx.star_pts(0.035), 0.01, GOLD(), Vector3(EX + 0.01, -0.01, EZ + 0.09), Vector3(0, 20, 0))
-			Gfx.tube(n, [Vector3(-0.42, 0.24, -0.2), Vector3(-0.2, 0.16, 0.03), Vector3(EX - 0.1, 0.07, 0.04), Vector3(EX + 0.1, 0.03, 0.02), Vector3(0.4, -0.08, -0.2)], 0.013, black)
+			# The strap goes all the way around the head.
+			var strap := []
+			for i in 25:
+				var a := i * 15.0
+				strap.append(_on_face(a, 3.0 - 24.0 * sin(deg_to_rad(a - Avatar3D.EYE_YAW)), 0.012))
+			Gfx.tube(n, strap, 0.016, black, 8, 3)
 		"monocle":
 			var g := GOLD()
 			Gfx.torus(n, 0.1, 0.125, g, Vector3(EX, 0.0, EZ + 0.075), Vector3(90, -20, 0))
@@ -325,16 +363,24 @@ static func _face(n: Node3D, id: String) -> void:
 				chain.append(Vector3(EX + 0.1 + t * 0.06, -0.08 - t * 0.35 + sin(t * PI) * 0.05, EZ + 0.05 - t * 0.08))
 			Gfx.tube(n, chain, 0.007, g, 6, 3)
 		"beard":
-			var white := M("#f6f6fa", 0.95)
-			var b := Gfx.node(n, Vector3(0, -0.2, 0.0))
+			var white := M("#ccd3e4", 0.95)
+			# One soft mass of curls following the chin, longer in the middle.
+			var balls := []
 			for i in 9:
-				var a := lerpf(-1.1, 1.1, i / 8.0)
-				Gfx.sphere(b, 0.11, white, Vector3(sin(a) * 0.26, -cos(a) * 0.12 + 0.05, 0.02 - absf(a) * 0.1), Vector3(1, 1.1, 0.7))
-			Gfx.sphere(b, 0.15, white, Vector3(0, -0.16, 0.06), Vector3(1.05, 1.2, 0.6))
-			Gfx.sphere(b, 0.09, white, Vector3(0, -0.32, 0.08), Vector3(1, 1.3, 0.6))
-			Gfx.sphere(b, 0.05, white, Vector3(0, -0.43, 0.09), Vector3(1, 1.2, 0.6))
+				var a := lerpf(-1.0, 1.0, i / 8.0)
+				balls.append([_on_face(a * 40.0, -13.0 - 13.0 * cos(a * 1.4), 0.0), 0.085])
+			for i in 5:
+				var a := (i - 2) / 2.0
+				balls.append([_on_face(a * 26.0, -40.0 + 4.0 * absf(a), 0.01), 0.1])
+			for i in 3:
+				balls.append([_on_face((i - 1) * 13.0, -53.0, 0.03), 0.09])
+			balls.append([_on_face(0, -63.0, 0.05), 0.07])
+			var curls := MeshInstance3D.new()
+			curls.mesh = Gfx._cached("beard", func(): return Scenery.blob(balls, 5, 0.035, 2.5, 26))
+			curls.material_override = white
+			n.add_child(curls)
 			for s in [-1, 1]:
-				Gfx.tube(n, [Vector3(0.0, -0.105, 0.06), Vector3(0.1 * s, -0.13, 0.05), Vector3(0.21 * s, -0.08, 0.0), Vector3(0.24 * s, -0.0, -0.03)], [0.04, 0.045, 0.03, 0.01], white)
+				Gfx.tube(n, [_on_face(0, -10, 0.05), _on_face(10 * s, -13, 0.055), _on_face(21 * s, -9, 0.045), _on_face(27 * s, -2, 0.035)], [0.04, 0.045, 0.03, 0.01], white, 12, 5)
 		"mask":
 			var red := M("#e63946", 0.4)
 			var pts := Gfx.smooth_pts([Vector2(-0.34, 0.03), Vector2(-0.22, 0.12), Vector2(0, 0.07), Vector2(0.22, 0.12), Vector2(0.34, 0.03), Vector2(0.24, -0.1), Vector2(0, -0.05), Vector2(-0.24, -0.1)], 5)
@@ -350,13 +396,12 @@ static func _face(n: Node3D, id: String) -> void:
 			Gfx.puffy(n, frame, 0.03, Gfx.glass("#a8e6ff", 0.4), Vector3(0, 0, EZ + 0.1), Vector3.ZERO, Vector3(0.88, 0.8, 1))
 			Gfx.tube(n, [Vector3(0.35, -0.04, 0.0), Vector3(0.42, 0.1, 0.0), Vector3(0.4, 0.42, -0.06), Vector3(0.36, 0.52, -0.06)], 0.038, M("#ff7043", 0.4))
 			Gfx.torus(n, 0.04, 0.05, M("#ff7043", 0.4), Vector3(0.36, 0.55, -0.06), Vector3(0, 0, 0))
-			Gfx.torus(n, 0.33, 0.36, M("#1f2130", 0.6), Vector3(0, 0.0, -0.22), Vector3.ZERO, Vector3(1.35, 1, 1.4))
+			Gfx.torus(n, 0.525, 0.56, M("#3a3f55", 0.6), Vector3(0, 0.0, -0.5), Vector3.ZERO, Vector3(1, 1.2, 0.94))
 		"visor":
 			var v := Gfx.node(n, Vector3(0, 0.0, EZ + 0.05))
 			var pts := Gfx.smooth_pts([Vector2(-0.4, 0.05), Vector2(0, 0.11), Vector2(0.4, 0.05), Vector2(0.38, -0.07), Vector2(0, -0.09), Vector2(-0.38, -0.07)], 5)
 			Gfx.puffy(v, pts, 0.06, Gfx.glass("#ff2bd6", 0.75), Vector3.ZERO)
 			Gfx.box(v, Vector3(0.72, 0.018, 0.02), G("#ffffff", 3.0), Vector3(0, 0.0, 0.03))
-			Gfx.puffy(v, pts, 0.03, Gfx.unshaded(Color(1, 0.3, 0.9, 0.25), true), Vector3(0, 0, -0.01), Vector3.ZERO, Vector3(1.08, 1.3, 1))
 			for s in [-1, 1]:
 				Gfx.tube(v, [Vector3(0.39 * s, 0, -0.02), Vector3(0.48 * s, 0, -0.2), Vector3(0.46 * s, 0, -0.4)], 0.028, M("#20232e", 0.4))
 
@@ -371,7 +416,7 @@ static func _glasses(n: Node3D, frame: Material, lens, outline: PackedVector2Arr
 		Gfx.tube(n, ring, 0.016, frame, 8, 2)
 		if lens:
 			Gfx.puffy(n, outline, 0.012, lens, Vector3(EX * s, 0.0, EZ + 0.08))
-		Gfx.tube(n, [Vector3((EX + 0.12) * s, 0.02, EZ + 0.07), Vector3(0.42 * s, 0.03, -0.12), Vector3(0.46 * s, 0.0, -0.3)], 0.014, frame)
+		Gfx.tube(n, [Vector3((EX + 0.12) * s, 0.02, EZ + 0.07), _on_face(55 * s, 3, 0.02), _on_face(72 * s, 3, 0.014), _on_face(88 * s, 2, 0.012), _on_face(95 * s, -4, 0.008)], 0.014, frame)
 	Gfx.tube(n, [Vector3(-0.08, 0.01, EZ + 0.09), Vector3(0, 0.035, 0.07), Vector3(0.08, 0.01, EZ + 0.09)], 0.015, frame)
 
 
@@ -390,13 +435,13 @@ static func _hand(n: Node3D, id: String) -> void:
 				var a := TAU * i / 5.0
 				var top := Vector3(cos(a) * 0.1, 0.4 + (i % 2) * 0.05, sin(a) * 0.1)
 				Gfx.tube(n, [Vector3(0, -0.05, 0), top * Vector3(0.5, 0.5, 0.5), top], 0.01, stems, 6, 2)
-				var f := Gfx.node(n, top, Vector3(rad_to_deg(sin(a) * 0.5) - 20, 0, -rad_to_deg(cos(a) * 0.5)))
+				var f := Gfx.node(n, top, Vector3(48 + rad_to_deg(sin(a) * 0.35), 0, -rad_to_deg(cos(a) * 0.5)))
 				for k in 6:
 					var b := TAU * k / 6.0
 					Gfx.sphere(f, 0.042, M(cols[i], 0.6), Vector3(cos(b) * 0.045, 0.01, sin(b) * 0.045), Vector3(1, 0.4, 1))
 				Gfx.sphere(f, 0.028, M("#ffb300", 0.5), Vector3(0, 0.02, 0))
-			Gfx.lathe(n, [Vector2(0.05, -0.05), Vector2(0.09, 0.08), Vector2(0.14, 0.2), Vector2(0.13, 0.22)], M("#fff3d6", 0.8), Vector3(0, -0.02, 0), Vector3.ZERO, Vector3.ONE, 7, 2)
-			Gfx.torus(n, 0.06, 0.085, M("#ff4d8d", 0.5), Vector3(0, 0.04, 0), Vector3.ZERO, Vector3(1, 1.5, 1))
+			Gfx.lathe(n, [Vector2(0.05, -0.05), Vector2(0.09, 0.08), Vector2(0.155, 0.31), Vector2(0.17, 0.35), Vector2(0.15, 0.33), Vector2(0.0, 0.25)], M("#fff3d6", 0.8), Vector3(0, -0.02, 0), Vector3.ZERO, Vector3.ONE, 7, 2)
+			Gfx.torus(n, 0.07, 0.1, M("#ff4d8d", 0.5), Vector3(0, 0.04, 0), Vector3.ZERO, Vector3(1, 1.5, 1))
 		"balloon":
 			Gfx.tube(n, [Vector3(0, -0.02, 0), Vector3(0.04, 0.3, 0), Vector3(-0.03, 0.6, 0), Vector3(0, 0.85, 0)], 0.006, M("#ffffff", 0.6), 6)
 			Gfx.lathe(n, [Vector2(0.0, 0.86), Vector2(0.05, 0.89), Vector2(0.19, 1.0), Vector2(0.24, 1.15), Vector2(0.2, 1.3), Vector2(0.0, 1.36)], Gfx.mat("#ff3d5a", 0.12, 0.0, 0.4), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 32, 4)
@@ -589,7 +634,7 @@ static func _back(n: Node3D, id: String) -> void:
 			c.name = "Cape"
 			Gfx.puffy(c, Gfx.star_pts(0.11), 0.03, GOLD(), Vector3(0, -0.1, -0.03), Vector3(0, 180, 0))
 			for s in [-1, 1]:
-				Gfx.sphere(n, 0.045, GOLD(), Vector3(0.22 * s, 0.22, 0.02))
+				Gfx.sphere(n, 0.045, GOLD(), Vector3(0.2 * s, 0.18, -0.15))
 		"butterfly":
 			var m := Shaders.material(GRADIENT_WING, {"a": Color("#ff7ad9"), "b": Color("#7a5cff")})
 			for s in [-1, 1]:
@@ -690,7 +735,7 @@ static func _pet(n: Node3D, id: String) -> void:
 			Gfx.tube(tail, [Vector3(0, 0, 0), Vector3(0, 0.08, -0.05), Vector3(0, 0.15, -0.03)], [0.03, 0.025, 0.012], b)
 		"fish":
 			Gfx.lathe(p, [Vector2(0.0, 0.0), Vector2(0.14, 0.01), Vector2(0.22, 0.12), Vector2(0.23, 0.24), Vector2(0.16, 0.36), Vector2(0.15, 0.38)], Gfx.glass("#bfefff", 0.3), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 32, 3)
-			Gfx.lathe(p, [Vector2(0.0, 0.01), Vector2(0.14, 0.02), Vector2(0.21, 0.12), Vector2(0.215, 0.26), Vector2(0.0, 0.26)], Gfx.mat(Color(0.3, 0.75, 1.0, 0.45), 0.1), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 32, 2)
+			Gfx.lathe(p, [Vector2(0.0, 0.01), Vector2(0.14, 0.02), Vector2(0.21, 0.12), Vector2(0.215, 0.26), Vector2(0.0, 0.26)], Gfx.mat(Color(0.3, 0.75, 1.0, 0.2), 0.1), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 32, 2)
 			Gfx.lathe(p, [Vector2(0.0, 0.0), Vector2(0.13, 0.0), Vector2(0.14, 0.03), Vector2(0.0, 0.035)], M("#f2d38f", 0.9), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 24, 1)
 			var fish := Gfx.node(p, Vector3(0.0, 0.15, 0.0))
 			fish.name = "Tail"
@@ -802,12 +847,46 @@ static func _pet(n: Node3D, id: String) -> void:
 			Gfx.tube(tail, [Vector3(0, 0, 0), Vector3(0, -0.05, -0.14), Vector3(0.08, -0.03, -0.26)], [0.07, 0.04, 0.012], g)
 
 
+## The balls a pet is made of: [node transform] list, for placing its face on them.
+static func _spheres(p: Node3D) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for c in p.get_children():
+		if c is MeshInstance3D and c.mesh is SphereMesh:
+			out.append(c.transform.scaled_local(Vector3.ONE * (c.mesh as SphereMesh).radius))
+	return out
+
+
+## Where a line going straight back at (x, y) meets the pet, facing out of its surface (z if it misses).
+static func _front(balls: Array[Transform3D], x: float, y: float, z: float) -> Transform3D:
+	var best := Vector3(x, y, z)
+	var normal := Vector3(signf(x) * 0.3, 0, 1).normalized()
+	var hit := false
+	for t in balls:
+		var inv := t.affine_inverse()
+		var o := inv * Vector3(x, y, 1.0)
+		var d := inv.basis * Vector3(0, 0, -1)
+		var a := d.dot(d)
+		var b := o.dot(d)
+		var disc := b * b - a * (o.dot(o) - 1.0)
+		if disc < 0.0:
+			continue
+		var k := (-b - sqrt(disc)) / a
+		if not hit or 1.0 - k > best.z:
+			hit = true
+			best.z = 1.0 - k
+			normal = (inv.basis.transposed() * (o + d * k)).normalized()
+	return Transform3D(Basis.looking_at(normal, Vector3.UP, true), best)
+
+
 ## Big shiny pet eyes and rosy cheeks, like the avatar's.
 static func _kawaii(p: Node3D, dx: float, y: float, z: float, r: float, blush := true, patches := false) -> void:
 	var ink := Gfx.mat("#24182c", 0.1, 0.0, 0.0)
 	var shine := Gfx.unshaded("#ffffff")
+	var body := _spheres(p)
+	r *= 1.12
 	for s in [-1, 1]:
-		var e := Gfx.node(p, Vector3(dx * s, y, z), Vector3(0, 18 * s, 0))
+		var e := Gfx.node(p)
+		e.transform = _front(body, dx * s, y, z)
 		Gfx.sphere(e, 1.0, ink, Vector3.ZERO, Vector3(r * 0.85, r * 1.1, r * 0.5), Vector3.ZERO, 16)
 		Gfx.sphere(e, 1.0, shine, Vector3(r * 0.3, r * 0.4, r * 0.42), Vector3(r * 0.32, r * 0.34, r * 0.14), Vector3.ZERO, 12)
 		Gfx.sphere(e, 1.0, shine, Vector3(-r * 0.28, -r * 0.35, r * 0.42), Vector3(r * 0.15, r * 0.15, r * 0.08), Vector3.ZERO, 8)
@@ -817,8 +896,8 @@ static func _kawaii(p: Node3D, dx: float, y: float, z: float, r: float, blush :=
 			q.size = Vector2(r * 2.6, r * 1.5)
 			b.mesh = q
 			b.material_override = Avatar3D._blush_mat()
-			b.position = Vector3((dx + r * 1.4) * s, y - r * 1.5, z - r * 0.4)
-			b.rotation_degrees.y = 28 * s
+			var on := _front(body, (dx + r * 1.3) * s, y - r * 1.6, z - r * 0.4)
+			b.transform = on.translated_local(Vector3(0, 0, 0.006))
 			p.add_child(b)
 
 
@@ -1051,7 +1130,7 @@ varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
 	float q = floor((atan(lp.z, lp.x) + 3.14159) / 1.5708);
-	vec3 cols[4] = vec3[](a, b, vec3(0.3, 0.79, 0.94), vec3(0.36, 0.89, 0.49));
+	vec3 cols[4] = vec3[](a, b, vec3(0.073, 0.584, 0.871), vec3(0.105, 0.768, 0.205));
 	ALBEDO = cols[int(q) % 4];
 	ROUGHNESS = 0.5;
 }

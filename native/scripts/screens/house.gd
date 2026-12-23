@@ -31,7 +31,7 @@ func make_stage() -> Node3D:
 	_house.setup(int(p.house), Color(str(p.avatar.color)))
 	root.add_child(_house)
 	_avatar = Avatar3D.new(p.avatar)
-	_avatar.position = Vector3(1.0, 0, 2.6)
+	_avatar.position = Vector3(1.6, 0, 2.5)
 	_avatar.rotation_degrees.y = -15
 	_house.add_child(_avatar)
 	_pivot = Node3D.new()

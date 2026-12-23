@@ -173,9 +173,9 @@ func _layout() -> void:
 		return
 	world.layout(r.position.y / vp.y, r.end.y / vp.y, vp.x / vp.y)
 	# Behind the gameplay plane (z = 0): the bubbles always pass in front of the mascot.
-	var mz := -1.5
-	mascot.position = Vector3(-world.field_half_w * (GameWorld.CAM_Z - mz) / GameWorld.CAM_Z * 0.58, 0.9, mz)
-	mascot.rotation_degrees.y = 25
+	mascot.position = world.mascot_spot()
+	mascot.scale = Vector3.ONE * 0.74
+	mascot.rotation_degrees.y = 14
 	_layout_done = true
 
 

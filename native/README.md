@@ -33,3 +33,17 @@ Screenshot tours (see `scripts/dev/dev.gd`): `-- --seed=kid --tour='home@3;shop@
 `poor`). Each step is `screen[:json args][@seconds][!action]`, and `.` stays on the current
 screen. `!drag=400` simulates a finger drag in the screen's list. `--timing` prints how long
 each screen takes to build.
+
+## Textures and 3D checks
+
+The small tileable textures in `assets/textures` (noise, grass, leaves, wood) are made by `tools/make_textures.py`;
+`scripts/gfx/surf.gd` holds the materials that use them. To look for surfaces that flicker or go through
+each other, write the meshes of a scene with a tour step and check them:
+
+```
+-- --seed=kid --house=34 --tour='house@1!meshes=/tmp/house.json' --shotdir=/tmp/shots
+python3 tools/check_overlaps.py /tmp/house.json
+```
+
+After changing a shop item, bake the thumbnails again (`-- --bake-thumbs=<absolute path of assets/thumbs>`,
+then `--headless --import`) and increase `Portrait.ART_VERSION`.

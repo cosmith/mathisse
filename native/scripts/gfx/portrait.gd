@@ -10,7 +10,7 @@ static var _cache := {}
 const BAKED_DIR := "res://assets/thumbs/"
 const DISK_DIR := "user://portraits/"
 ## Change when the look of avatars or items changes, so pictures on disk are redrawn.
-const ART_VERSION := 5
+const ART_VERSION := 6
 static var use_baked := true
 
 var _vp: SubViewport
@@ -52,22 +52,24 @@ func _ready() -> void:
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.65
+	e.ambient_light_energy = 0.5
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.tonemap_white = 6.0
+	# Linear, like the rest of the game (see Env).
+	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	e.glow_enabled = true
 	e.glow_intensity = 0.4
+	e.glow_hdr_threshold = 1.0
+	e.glow_bloom = 0.0
 	we.environment = e
 	_vp.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, 28, 0)
-	sun.light_energy = 1.35
+	sun.light_energy = 1.0
 	sun.light_color = Color("#fff4e6")
 	_vp.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-10, -140, 0)
-	fill.light_energy = 0.7
+	fill.light_energy = 0.3
 	fill.light_color = Color("#bcd7ff")
 	_vp.add_child(fill)
 	_cam = Camera3D.new()

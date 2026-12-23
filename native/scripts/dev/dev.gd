@@ -63,7 +63,8 @@ static func seed(kind: String) -> void:
 ## Step syntax: name[:{json args}][@wait seconds][!action]
 ## Actions: "choose" (home: open the world chooser), "tab=hand" (shop tab), "item=wand" (shop
 ## select), "stop=3" (path: open the 4th stop), "summary" (game: show the end screen),
-## "pause" (game), "scroll=600" (scroll the first ScrollContainer by that much).
+## "pause" (game), "meshes=/tmp/m.json" (writes the 3D meshes, see tools/check_overlaps.py),
+## "scroll=600" (scroll the first ScrollContainer by that much).
 static func run_tour(main: Main, steps: Array, dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := main.get_tree()
@@ -100,15 +101,18 @@ static func run_tour(main: Main, steps: Array, dir: String) -> void:
 		await tree.create_timer(wait).timeout
 		await RenderingServer.frame_post_draw
 		n += 1
-		var name := "%02d_%s%s.png" % [n, step.replace(".", "same"), ("_" + action.replace("=", "-")) if action != "" else ""]
+		var name := "%02d_%s%s.png" % [n, step.replace(".", "same"), ("_" + action.replace("=", "-").replace("/", "_")) if action != "" else ""]
 		main.get_viewport().get_texture().get_image().save_png(dir.path_join(name))
 		print("SHOT ", name)
+		if timing:
+			print("  draw calls %d, triangles %dk" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0])
 	tree.quit()
 
 
 ## All the items of a slot (or the avatar wearing each of them) on one screen.
 static func _gallery(main: Main, args: Dictionary) -> void:
 	main.fade.modulate.a = 0.0
+	Portrait.use_baked = false
 	if main.screen:
 		main.screen.queue_free()
 		main.screen = null
@@ -144,9 +148,43 @@ static func _gallery(main: Main, args: Dictionary) -> void:
 			Portrait.request("item", {"slot": it.slot, "id": it.id}, size, pic.set_texture)
 
 
+## Writes every visible mesh of the 3D stage (world positions) to a file, for
+## tools/check_overlaps.py, which looks for things going through each other.
+static func dump_meshes(main: Main, path: String) -> void:
+	var out := []
+	for n in main.stage_root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var pts := PackedVector3Array()
+		for si in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(si)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx = arr[Mesh.ARRAY_INDEX]
+			if idx == null or (idx as PackedInt32Array).is_empty():
+				for p in v:
+					pts.append(mi.global_transform * p)
+			else:
+				for i in idx:
+					pts.append(mi.global_transform * v[i])
+		var flat := PackedFloat32Array()
+		for p in pts:
+			flat.append_array(PackedFloat32Array([p.x, p.y, p.z]))
+		var mat := mi.material_override
+		var flat_fx := mi.mesh is QuadMesh
+		out.append({"path": str(main.stage_root.get_path_to(mi)), "mat": mat.get_instance_id() if mat else 0, "fx": flat_fx, "tris": Marshalls.raw_to_base64(flat.to_byte_array())})
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(out))
+	f.close()
+	print("MESHES ", out.size(), " -> ", path)
+
+
 static func _act(s: Screen, action: String) -> void:
 	var key := action.get_slice("=", 0)
 	var val := action.get_slice("=", 1)
+	if key == "meshes":
+		dump_meshes(s.main, val)
+		return
 	if key == "drag":
 		_drag(s, float(val))
 		return

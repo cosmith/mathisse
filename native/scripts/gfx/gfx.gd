@@ -145,37 +145,62 @@ static func box(parent: Node3D, size: Vector3, m: Material, pos := Vector3.ZERO,
 	return mi
 
 
-## Box with rounded edges (a capsule-ish slab), for soft toy shapes.
+## Box with rounded edges and flat faces, for soft toy shapes. round: 0 = sharp, 1 = as round as
+## the thinnest side allows (a plank with round = 1 has half-round edges).
 static func rbox(parent: Node3D, size: Vector3, m: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, round := 0.25) -> MeshInstance3D:
-	var key := "rbox%.2f" % round
-	var mesh := _cached(key, func(): return _rounded_box_mesh(round))
-	var mi := _mi(mesh, m, pos, size, rot)
+	var r := clampf(round, 0.02, 1.0) * minf(size.x, minf(size.y, size.z)) * 0.5
+	var key := "rbox|%s|%.4f" % [size, r]
+	var mesh := _cached(key, func(): return _rounded_box_mesh(size, r))
+	var mi := _mi(mesh, m, pos, Vector3.ONE, rot)
 	parent.add_child(mi)
 	return mi
 
 
-static func _rounded_box_mesh(round: float) -> ArrayMesh:
-	# A sphere pushed out towards a cube: |p|^k superellipsoid.
-	var s := SphereMesh.new()
-	s.radius = 0.5
-	s.height = 1.0
-	s.radial_segments = 32
-	s.rings = 16
-	var arr := s.get_mesh_arrays()
-	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
-	var e := lerpf(0.2, 1.0, round)
-	for i in v.size():
-		var p := v[i] * 2.0
-		var q := Vector3(signf(p.x) * pow(absf(p.x), e), signf(p.y) * pow(absf(p.y), e), signf(p.z) * pow(absf(p.z), e))
-		v[i] = q * 0.5
-		var nn := Vector3(signf(n[i].x) * pow(absf(n[i].x), 1.0 / maxf(e, 0.2) * 0.5), signf(n[i].y) * pow(absf(n[i].y), 1.0 / maxf(e, 0.2) * 0.5), signf(n[i].z) * pow(absf(n[i].z), 1.0 / maxf(e, 0.2) * 0.5))
-		n[i] = nn.normalized()
-	arr[Mesh.ARRAY_VERTEX] = v
-	arr[Mesh.ARRAY_NORMAL] = n
+static func _rounded_box_mesh(size: Vector3, r: float) -> ArrayMesh:
+	# Each face is a small grid, dense in the corners. A point of the plain box is pulled onto a
+	# sphere of radius r around the nearest point of the inner box.
+	const K := 3
+	var h := size / 2.0
+	var core := h - Vector3.ONE * r
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for face in 6:
+		var ax := face / 2
+		var sg := 1.0 if face % 2 == 0 else -1.0
+		var u := (ax + 1) % 3
+		var v := (ax + 2) % 3
+		var base := verts.size()
+		var n := 2 * (K + 1)
+		for i in n:
+			for j in n:
+				var p := Vector3.ZERO
+				p[ax] = sg * h[ax]
+				p[u] = _edge_pos(i, K, h[u], r)
+				p[v] = _edge_pos(j, K, h[v], r)
+				var c := p.clamp(-core, core)
+				var d := (p - c).normalized()
+				verts.append(c + d * r)
+				norms.append(d)
+		for i in n - 1:
+			for j in n - 1:
+				var a := base + i * n + j
+				var q := [a, a + 1, a + n, a + 1, a + n + 1, a + n] if sg > 0 else [a, a + n, a + 1, a + 1, a + n, a + n + 1]
+				idx.append_array(PackedInt32Array(q))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return am
+
+
+static func _edge_pos(i: int, k: int, h: float, r: float) -> float:
+	if i <= k:
+		return -h + r * (1.0 - tan(PI / 4.0 * (1.0 - float(i) / k)))
+	return h - r * (1.0 - tan(PI / 4.0 * float(i - k - 1) / k))
 
 
 static func capsule(parent: Node3D, r: float, h: float, m: Material, pos := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
@@ -187,6 +212,26 @@ static func capsule(parent: Node3D, r: float, h: float, m: Material, pos := Vect
 	var mi := _mi(mesh, m, pos, Vector3.ONE, rot)
 	parent.add_child(mi)
 	return mi
+
+
+## Round bar between two points.
+static func rod(parent: Node3D, a: Vector3, b: Vector3, r: float, m: Material, seg := 10, r_end := -1.0) -> MeshInstance3D:
+	var d := b - a
+	var mi := cyl(parent, r_end if r_end >= 0.0 else r, r, d.length(), m, (a + b) / 2.0, Vector3.ZERO, seg)
+	var y := d.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	mi.basis = Basis(x, y, x.cross(y))
+	return mi
+
+
+## Outline of a door or window with a round top, standing on y = 0.
+static func arch_pts(w: float, h: float, n := 14) -> PackedVector2Array:
+	var r := w / 2.0
+	var out := PackedVector2Array([Vector2(-r, 0), Vector2(r, 0)])
+	for i in n + 1:
+		var a := PI * i / n
+		out.append(Vector2(cos(a) * r, h - r + sin(a) * r))
+	return out
 
 
 static func torus(parent: Node3D, r_in: float, r_out: float, m: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
@@ -289,11 +334,10 @@ static func _extrude(outline: PackedVector2Array, th: float) -> ArrayMesh:
 	var h := th / 2.0
 	for face in [1.0, -1.0]:
 		for i in range(0, idx.size(), 3):
-			var tri := [idx[i], idx[i + 1], idx[i + 2]] if face > 0 else [idx[i], idx[i + 2], idx[i + 1]]
-			for k in tri:
-				st.set_normal(Vector3(0, 0, face))
-				st.set_uv(outline[k])
-				st.add_vertex(Vector3(outline[k].x, outline[k].y, h * face))
+			var t: Array[Vector3] = []
+			for k in 3:
+				t.append(Vector3(outline[idx[i + k]].x, outline[idx[i + k]].y, h * face))
+			_facing_tri(st, t[0], t[1], t[2], Vector3(0, 0, face))
 	var n := outline.size()
 	var ccw := _area(outline) > 0
 	for i in n:
@@ -301,13 +345,18 @@ static func _extrude(outline: PackedVector2Array, th: float) -> ArrayMesh:
 		var b := outline[(i + 1) % n]
 		var e := (b - a).normalized()
 		var nrm := Vector3(e.y, -e.x, 0) if ccw else Vector3(-e.y, e.x, 0)
-		var quad := [Vector3(a.x, a.y, h), Vector3(a.x, a.y, -h), Vector3(b.x, b.y, h), Vector3(b.x, b.y, h), Vector3(a.x, a.y, -h), Vector3(b.x, b.y, -h)]
-		if not ccw:
-			quad = [quad[0], quad[2], quad[1], quad[3], quad[5], quad[4]]
-		for v in quad:
-			st.set_normal(nrm)
-			st.add_vertex(v)
+		_facing_tri(st, Vector3(a.x, a.y, h), Vector3(a.x, a.y, -h), Vector3(b.x, b.y, h), nrm)
+		_facing_tri(st, Vector3(b.x, b.y, h), Vector3(a.x, a.y, -h), Vector3(b.x, b.y, -h), nrm)
 	return st.commit()
+
+
+## Adds a triangle seen from the side of its normal (Godot shows clockwise faces).
+static func _facing_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+	var tri := [a, b, c] if (b - a).cross(c - a).dot(n) < 0.0 else [a, c, b]
+	for v in tri:
+		st.set_normal(n)
+		st.set_uv(Vector2(v.x, v.y))
+		st.add_vertex(v)
 
 
 static func _area(p: PackedVector2Array) -> float:

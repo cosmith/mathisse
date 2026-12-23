@@ -112,10 +112,12 @@ func set_radius(r: float) -> void:
 	_body.scale = Vector3.ONE * r
 	# Text size follows the bubble: width of "10 × 10" about 1.6 radius.
 	var k := r / 1.0
-	_q.pixel_size = 0.0042 * k
-	_a.pixel_size = 0.0042 * k
-	_q.position.z = r * 1.05
-	_a.position.z = r * 1.05
+	_q.pixel_size = 0.0045 * k
+	_a.pixel_size = 0.0045 * k
+	# In the middle of the bubble (drawn over it): further forward, perspective would push the
+	# text off-centre near the sides of the screen.
+	_q.position.z = 0.0
+	_a.position.z = 0.0
 	_a.position.y = -0.38 * r
 	if _a.visible:
 		_q.position.y = 0.2 * r
