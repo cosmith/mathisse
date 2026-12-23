@@ -93,8 +93,16 @@ static func run_tour(main: Main, steps: Array, dir: String) -> void:
 			main.get_viewport().get_texture().get_image().save_png(dir.path_join(gname))
 			print("SHOT ", gname)
 			continue
+		if step == "warm":
+			var tw := Time.get_ticks_msec()
+			await Warmup.run(main)
+			print("WARMUP %dms" % (Time.get_ticks_msec() - tw))
+			continue
 		if step != ".":
+			var t0 := Time.get_ticks_usec()
 			main.go(step, args, true)
+			if timing:
+				await _freeze(tree, step, t0)
 			await tree.create_timer(0.3).timeout
 		if action != "":
 			_act(main.screen, action)
@@ -107,6 +115,34 @@ static func run_tour(main: Main, steps: Array, dir: String) -> void:
 		if timing:
 			print("  draw calls %d, triangles %dk" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0])
 	tree.quit()
+
+
+## Prints how long the picture stood still while a screen opened: the time until its first
+## frame, then the slowest of the next ones.
+static func _freeze(tree: SceneTree, step: String, t0: int) -> void:
+	await RenderingServer.frame_post_draw
+	var t1 := Time.get_ticks_usec()
+	var slow := 0
+	var last := t1
+	for i in 12:
+		await RenderingServer.frame_post_draw
+		var t := Time.get_ticks_usec()
+		slow = maxi(slow, t - last)
+		last = t
+	print("FREEZE %s first=%dms slowest next=%dms %s" % [step, (t1 - t0) / 1000, slow / 1000, pipelines()])
+
+
+static var _pipes := [0, 0, 0, 0, 0]
+
+## How many programs the graphics card had to be given since the last call. On a phone each one
+## takes time: a screen that opens after the warm-up should need none.
+static func pipelines() -> String:
+	var now := []
+	for m in [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH, Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW, Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		now.append(int(Performance.get_monitor(m)))
+	var s := "pipelines: canvas %d, mesh %d, surface %d, draw %d, special %d" % range(5).map(func(i): return now[i] - _pipes[i])
+	_pipes = now
+	return s
 
 
 ## All the items of a slot (or the avatar wearing each of them) on one screen.

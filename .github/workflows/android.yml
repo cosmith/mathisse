@@ -107,10 +107,25 @@ jobs:
           sed -i "s/^version\/code=.*/version\/code=$((1000 + GITHUB_RUN_NUMBER))/; s/^version\/name=.*/version\/name=\"2.${GITHUB_RUN_NUMBER}\"/" export_presets.cfg
           mkdir -p build
           godot --headless --import || true
+          # The shaders are compiled here and shipped in the app, so that the phone does not have
+          # to (it froze for seconds at each new screen). Godot only does it when it draws for
+          # real, hence the virtual screen and the software graphics card. It can hang when it
+          # quits there: it is then stopped, and what it made is checked.
+          sudo apt-get update -q && sudo apt-get install -yq xvfb mesa-vulkan-drivers > /dev/null
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          gd() { timeout -s KILL "$1" xvfb-run -a godot --path . --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy "${@:2}"; }
+          for i in 1 2 3; do gd 10m -- --bake-shaders | tee /tmp/bake.log || true; grep -q ^BAKED /tmp/bake.log && break; done
+          grep ^BAKED /tmp/bake.log
+          godot --headless --import || true
           for i in 1 2 3; do
-            godot --headless --install-android-build-template --export-release Android build/mathisse.apk && [ -f build/mathisse.apk ] && break
+            rm -f build/mathisse.apk
+            gd 25m --install-android-build-template --export-release Android build/mathisse.apk || true
+            unzip -tq build/mathisse.apk && break
             sleep 30
           done
+          n=$(unzip -l build/mathisse.apk | grep -c 'shader_cache/SceneForwardMobileShaderRD.*cache' || true)
+          echo "Ready-made shaders in the app: $n"
+          [ "$n" -gt 60 ]
           ls -la build/mathisse.apk
           unzip -lv build/mathisse.apk | sort -k1 -n -r | head -15
 

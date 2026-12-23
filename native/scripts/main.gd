@@ -76,6 +76,9 @@ func _ready() -> void:
 		elif a.begins_with("--bake-thumbs="):
 			Portrait.bake_all(a.substr(14))
 			return
+		elif a == "--bake-shaders":
+			Warmup.bake(self)
+			return
 		elif a.begins_with("--screen="):
 			start = a.substr(9)
 		elif a.begins_with("--profile="):

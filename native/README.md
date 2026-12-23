@@ -32,7 +32,18 @@ Screenshot tours (see `scripts/dev/dev.gd`): `-- --seed=kid --tour='home@3;shop@
 `--seed` replaces the data with a sample player (`kid`, `adult`, `limit`, `resume`, `long`, `many`,
 `poor`). Each step is `screen[:json args][@seconds][!action]`, and `.` stays on the current
 screen. `!drag=400` simulates a finger drag in the screen's list. `--timing` prints how long
-each screen takes to build.
+each screen takes to build, and how many graphics programs it had to prepare (none is the goal).
+The step `warm` does the same preparation as the start of the app.
+
+## Shader Baker and warm-up
+
+On a phone, preparing the shaders of a scene takes seconds. `scripts/gfx/warmup.gd` avoids freezes:
+- the workflow runs `-- --bake-shaders`, which writes one material per shader in `baked_shaders/`
+  (not committed); Godot's shader baker then ships them compiled in the APK. It needs the
+  `[rendering]` values of `project.godot` to be the same as on phones;
+- `boot.gd` draws every 3D scene once behind the logo before the first screen.
+
+A new 3D scene, or an effect that no scene shows, must be added to `Warmup.scenes()`.
 
 ## Textures and 3D checks
 

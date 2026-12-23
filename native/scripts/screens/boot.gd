@@ -3,6 +3,7 @@ extends Screen
 ## (web-based) back from this phone, then goes to the profiles.
 
 var _status: Label
+var _bar: ProgressBar
 
 
 func music() -> String:
@@ -22,11 +23,28 @@ func build() -> void:
 	_status = UI.label("", 28, Color.WHITE, 600, true)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_status)
+	_bar = ProgressBar.new()
+	_bar.custom_minimum_size = Vector2(360, 22)
+	_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bar.show_percentage = false
+	_bar.max_value = 1.0
+	_bar.step = 0.0
+	_bar.add_theme_stylebox_override("background", _pill(Color(1, 1, 1, 0.35)))
+	_bar.add_theme_stylebox_override("fill", _pill(Color.WHITE))
+	_bar.visible = false
+	v.add_child(_bar)
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cc.add_child(v)
 	add_child(cc)
 	_start.call_deferred()
+
+
+func _pill(c: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(11)
+	return s
 
 
 func _start() -> void:
@@ -46,5 +64,8 @@ func _start() -> void:
 			await get_tree().create_timer(0.8).timeout
 	else:
 		await get_tree().create_timer(0.3).timeout
+	# Everything is prepared now, so that no screen freezes when it opens later.
+	_status.text = "Je prépare le jeu…"
+	_bar.visible = true
+	await Warmup.run(main, func(k: float): _bar.value = k)
 	main.go("profiles")
-	Scenery.warm(get_tree())

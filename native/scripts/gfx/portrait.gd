@@ -41,12 +41,7 @@ func _ready() -> void:
 	e.background_mode = Environment.BG_CLEAR_COLOR
 	# A soft sky for reflections (metal, glass), though the background stays transparent.
 	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color("#8cc8ff")
-	sm.sky_horizon_color = Color("#eaf6ff")
-	sm.ground_bottom_color = Color("#6d7f99")
-	sm.ground_horizon_color = Color("#d6e6f5")
-	sky.sky_material = sm
+	sky.sky_material = sky_material()
 	# Computed in full every time a picture is taken (a sky that is still being computed
 	# leaves seams in the lighting of the first pictures).
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
@@ -77,6 +72,15 @@ func _ready() -> void:
 	_vp.add_child(_cam)
 	_holder = Node3D.new()
 	_vp.add_child(_holder)
+
+
+static func sky_material() -> ProceduralSkyMaterial:
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("#8cc8ff")
+	sm.sky_horizon_color = Color("#eaf6ff")
+	sm.ground_bottom_color = Color("#6d7f99")
+	sm.ground_horizon_color = Color("#d6e6f5")
+	return sm
 
 
 ## kind: "avatar" (data: avatar dict), "item" (data: {slot, id}), "bubble" (data: {theme}).

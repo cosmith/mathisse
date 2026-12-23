@@ -3,3 +3,4 @@ build/
 android/
 android_plugin/build/
 android_plugin/.gradle/
+baked_shaders/

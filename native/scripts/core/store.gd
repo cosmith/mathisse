@@ -15,6 +15,8 @@ const COINS_PER_STAR := 10
 
 var data: Dictionary = {}
 var current_id := ""
+## A made-up player used instead of the current one while the scenes are warmed up.
+var stand_in := {}
 var _save_queued := false
 
 
@@ -183,6 +185,8 @@ func profile_by_id(id: String) -> Dictionary:
 
 
 func current() -> Dictionary:
+	if not stand_in.is_empty():
+		return stand_in
 	return profile_by_id(current_id)
 
 
